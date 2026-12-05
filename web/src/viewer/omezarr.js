@@ -118,6 +118,7 @@ export function chooseLevel(img, budget = 256 ** 3) {
 
 /** loads one channel at one time point as a dense [z][y][x] typed array */
 export async function loadChannel(img, L, c, t = 0) {
+  if (img.loadChannel) return img.loadChannel(L, c, t); // TIFF (see tiff.js)
   const lv = img.levels[L];
   const sel = img.axes.map((a, i) => (i === img.idx.c ? c : i === img.idx.t ? t : null));
   const r = await zarr.get(lv.arr, sel);

@@ -38,6 +38,7 @@ export function createSlices(el, { onCross, onHover, onPick }) {
           }
         }
       }
+      if (D.overlay) drawOverlay(px, wa, ha, fa, W, H);
       for (let o = 3; o < px.length; o += 4) px[o] = 255;
       v.ctx.putImageData(v.img, 0, 0);
       // crosshair lines
@@ -45,6 +46,19 @@ export function createSlices(el, { onCross, onHover, onPick }) {
       v.ctx.beginPath(); v.ctx.moveTo(cross[wa] + 0.5, 0); v.ctx.lineTo(cross[wa] + 0.5, H); v.ctx.moveTo(0, cross[ha] + 0.5); v.ctx.lineTo(W, cross[ha] + 0.5); v.ctx.stroke();
       drawMarks(v, wa, ha, fa, W, H);
       v.lab.textContent = `${v.k.toUpperCase()} · ${NAME[fa]} = ${cross[fa]} / ${D.shape[fa] - 1}`;
+    }
+  }
+
+  // segmentation overlay: {field, thr} tints voxels above the threshold (preview); {labels, color(id), sel} tints
+  // each object in its colour, with its outline brighter; the selected object stands out
+  function drawOverlay(px, wa, ha, fa, W, H) {
+    const o = D.overlay, p = [0, 0, 0]; p[fa] = cross[fa];
+    const val = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return 0; p[wa] = i; p[ha] = j; const k = idx(p[0], p[1], p[2]); return o.labels ? o.labels[k] : o.field[k] > o.thr ? 1 : 0; };
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const id = val(i, j); if (!id) continue;
+      const edge = val(i - 1, j) !== id || val(i + 1, j) !== id || val(i, j - 1) !== id || val(i, j + 1) !== id;
+      const c = o.labels ? o.color(id) : [255, 64, 200], sel = o.labels && id === o.sel, a = edge ? (sel ? 1 : 0.85) : sel ? 0.55 : o.labels ? 0.28 : 0.35;
+      const q = 4 * (j * W + i); px[q] = px[q] * (1 - a) + c[0] * a; px[q + 1] = px[q + 1] * (1 - a) + c[1] * a; px[q + 2] = px[q + 2] * (1 - a) + c[2] * a;
     }
   }
 
@@ -94,6 +108,7 @@ export function createSlices(el, { onCross, onHover, onPick }) {
     update(d) { if (D) Object.assign(D, d); redraw(); },
     setCross(p) { cross.splice(0, 3, ...p); redraw(); },
     setMarks(m) { marks = m; redraw(); },
+    setOverlay(o) { if (D) { D.overlay = o; redraw(); } },
     get cross() { return [...cross]; },
     values,
   };

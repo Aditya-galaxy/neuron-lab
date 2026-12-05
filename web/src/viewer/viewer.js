@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { openImage, storeFromUrl, storeFromFiles, storeFromZipFile, levelGeometry, chooseLevel, loadChannel, stats } from './omezarr.js';
 import { createVolume, MAXC } from './volume.js';
+import { openTiff, isTiffName } from './tiff.js';
+import { createSegmenter } from './segment.js';
 import { createSlices } from './slices.js';
 import { setupVR } from '../vr.js';
 import { toUm, toVox, pointValues, lineProfile, sphereStats, pick3D, createOverlays, toCSV, download } from './measure.js';
@@ -50,7 +52,7 @@ async function openSource(src, opts = {}) {
   $('hello').classList.add('hidden');
   status('Reading metadata…');
   try {
-    const img = await openImage(src, (b) => { bytes += b; if (id === S.loadId && S.statusBase) status(`${S.statusBase} · ${fmtMB(bytes)}`); });
+    const img = await (src.tiff ? openTiff : openImage)(src.tiff || src, (b) => { bytes += b; if (id === S.loadId && S.statusBase) status(`${S.statusBase} · ${fmtMB(bytes)}`); });
     if (id !== S.loadId) return;
     S.img = img; S.t = 0; S.invert = !!opts.invert;
     setMode(opts.mode ?? 0);
@@ -105,7 +107,7 @@ async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
   if (cross && S.prevShape) { const r = cross.map((v, i) => Math.round(((v + 0.5) / S.prevShape[i]) * geo.shape[i] - 0.5)); slices.setCross(r); vol.setCross(...r, geo.shape); }
   else vol.setCross(...p, geo.shape);
   S.prevShape = geo.shape; S.slicesReady = true;
-  buildInfo(); buildChannels(); buildCrop(); applyAll(); defaultRadius(); refreshMeasures();
+  buildInfo(); buildChannels(); buildCrop(); applyAll(); defaultRadius(); refreshMeasures(); if (!preview) seg.setup();
   $('vleft').classList.remove('hidden'); $('vright').classList.remove('hidden');
   S.statusBase = preview ? S.statusBase : ''; status(preview ? 'Preview shown · loading full resolution…' : '');
 }
@@ -116,7 +118,7 @@ function buildInfo() {
   $('dsName').textContent = img.name;
   const ext = geo.shape.map((n, i) => n * geo.voxel[i]);
   const rows = [
-    ['Format', `OME-NGFF v${img.version}`],
+    ['Format', img.format || `OME-NGFF v${img.version}`],
     ['Full size', `${img.levels[0].shape.join(' × ')} (${img.axes.map((a) => a.name).join(', ')})`],
     ['Type', lv.dtype],
     ['Voxel', `${geo.voxel.slice().reverse().map((v) => fmtUm(v, known)).join(' × ')} (x, y, z)${S.L ? ` · full res ${levelGeometry(img, 0).voxel.slice().reverse().map((v) => fmtUm(v, known)).join(' × ')}` : ''}`],
@@ -125,6 +127,21 @@ function buildInfo() {
   ];
   if (!known) rows.push(['Units', 'not given in the metadata']);
   $('dsInfo').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  // voxel size override: files without a pixel size (or with a wrong one) make every measurement and the 3D shape wrong
+  const v0 = levelGeometry(img, 0).voxel.slice().reverse(), box = $('voxEdit');
+  box.classList.toggle('warn', !known);
+  box.innerHTML = `<summary>${known ? 'Correct the voxel size' : '⚠ No voxel size in this file: set it (µm)'}</summary>
+    <div class="row">${['x', 'y', 'z'].map((k, i) => `<label>${k} <input type="number" min="0" step="any" id="vox_${k}" value="${known ? +v0[i].toPrecision(4) : ''}" placeholder="µm"></label>`).join('')}
+    <button id="voxApply">Apply</button></div><p class="dim">Pixel size in x and y, and the step between slices in z, in micrometres. Find them in the microscope's acquisition settings.</p>`;
+  if (!known) box.open = true;
+  $('voxApply').onclick = () => {
+    const want = ['z', 'y', 'x'].map((k) => +$(`vox_${k}`).value);
+    if (want.some((w) => !(w > 0))) { toast('Enter all three sizes in µm'); return; }
+    const cur = levelGeometry(img, 0).voxel, r = want.map((w, i) => w / cur[i]);
+    for (const lv of img.levels) ['z', 'y', 'x'].forEach((k, i) => { const j = img.idx[k]; if (j != null) { lv.scale[j] *= r[i]; lv.trans[j] *= r[i]; } });
+    img.unitKnown = true; img.voxelSetByUser = true;
+    loadLevel(S.L).then(() => toast('Voxel size applied: measurements and segmentation now use µm')).catch((err) => toast(err.message));
+  };
 }
 function buildLevelSelect() {
   const img = S.img;
@@ -359,6 +376,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || !S.geo || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
   const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   vol.mesh.updateMatrixWorld();
+  if (M.tool === 'inspect' && seg.pick(ndc)) return; // clicked a reconstructed object
   const chans = liveChans().map((c) => ({ raw: c.raw, on: c.on, win: c.winRaw }));
   const p = pick3D({ ndc, camera, mesh: vol.mesh, chans, shape: S.geo.shape, crop, mode: vol.uniforms.uMode.value, density: vol.uniforms.uDensity.value });
   if (p) handlePick(p, true); else if (M.tool !== 'inspect') toast('Nothing visible there. Click on a bright structure.', 2000);
@@ -374,7 +392,8 @@ setTool('inspect');
 // ---------- sources ----------
 SAMPLES.forEach((s, i) => $('samples').insertAdjacentHTML('beforeend', `<option value="${i}">${s.name}</option>`));
 $('samples').onchange = (e) => { const s = SAMPLES[+e.target.value]; e.target.value = ''; if (!s) return; $('urlIn').value = s.url; openSource(storeFromUrl(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
-$('openForm').onsubmit = (e) => { e.preventDefault(); const u = $('urlIn').value.trim(); if (u) openSource(storeFromUrl(u), { url: u }); };
+const fromUrlAny = (u) => (isTiffName(u.split('?')[0]) ? { tiff: { url: u } } : storeFromUrl(u));
+$('openForm').onsubmit = (e) => { e.preventDefault(); const u = $('urlIn').value.trim(); if (u) openSource(fromUrlAny(u), { url: u }); };
 $('folderBtn').onclick = () => $('folderIn').click();
 $('ozxBtn').onclick = () => $('ozxIn').click();
 $('folderIn').onchange = (e) => {
@@ -382,7 +401,8 @@ $('folderIn').onchange = (e) => {
   try { openSource(storeFromFiles(files.map((f) => ({ path: f.webkitRelativePath || f.name, file: f })))); } catch (err) { toast(err.message, 7000); }
   e.target.value = '';
 };
-$('ozxIn').onchange = (e) => { const f = e.target.files[0]; if (f) openSource(storeFromZipFile(f)); e.target.value = ''; };
+const fromFileAny = (f) => (isTiffName(f.name) ? { tiff: { file: f } } : storeFromZipFile(f));
+$('ozxIn').onchange = (e) => { const f = e.target.files[0]; if (f) openSource(fromFileAny(f)); e.target.value = ''; };
 
 // drag and drop a .zarr folder (or .ozx file) anywhere
 addEventListener('dragover', (e) => { e.preventDefault(); $('dropHint').classList.remove('hidden'); });
@@ -400,9 +420,10 @@ addEventListener('drop', async (e) => {
       do { batch = await new Promise((res, rej) => rd.readEntries(res, rej)); for (const c of batch) await walk(c, `${path}/${c.name}`); } while (batch.length);
     };
     try { await walk(entry, entry.name); openSource(storeFromFiles(out)); } catch (err) { status(''); toast(err.message, 7000); }
-  } else { const f = item.getAsFile(); if (f) openSource(storeFromZipFile(f)); }
+  } else { const f = item.getAsFile(); if (f) openSource(fromFileAny(f)); }
 });
 
 const qs = new URLSearchParams(location.search).get('url');
-if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(storeFromUrl(qs), { url: qs, invert: smp?.invert, mode: smp?.mode }); } }
-window.__viewer = { S, M, vol, slices, camera, controls, openSource, storeFromUrl, handlePick, setTool };
+if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(fromUrlAny(qs), { url: qs, invert: smp?.invert, mode: smp?.mode }); } }
+const seg = createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross: (p) => { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); } });
+window.__viewer = { S, M, vol, slices, camera, controls, renderer, scene, openSource, storeFromUrl, handlePick, setTool, seg };

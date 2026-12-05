@@ -9,3 +9,6 @@ __pycache__/
 media/*.webm
 media/*.mp4
 media/contact.jpg
+web/public/test/
+web/.firebase/
+web/firebase-debug.log

@@ -4,6 +4,8 @@ Explore a real piece of mouse visual cortex in 3D: 12,894 recorded neurons, 148 
 8,128 measured synaptic connections, a real electron-microscope section, and each neuron's measured
 response replayed over time. Built from the public MICrONS release (Allen Institute, Baylor, Princeton).
 
+**Live: https://neuronlab.web.app** · viewer: https://neuronlab.web.app/viewer · gene level: https://neuronlab.web.app/#genes
+
 ## Run
 ```
 npm --prefix web install && npm --prefix web run assets   # once: MediaPipe runtime + hand model, served locally
@@ -15,6 +17,13 @@ uv sync && uv run python scripts/build_data.py
 uv run python scripts/proof_roots.py && uv run python scripts/build_synapses_all.py   # synapse scenes (~2 min each)
 uv run python scripts/build_molecules.py                                             # PDB structures
 ```
+
+## Deploy
+Firebase Hosting, site `neuronlab` in project `talkthrough-hybrid` (config in web/firebase.json):
+```
+cd web && npx vite build && npx firebase-tools deploy --only hosting:neuronlab --project talkthrough-hybrid
+```
+A first visit downloads about 45 MB (mostly the 3D cell shapes); data files are cached for a day.
 
 ## Controls
 Drag to rotate, scroll to zoom, click a neuron for details. Space = play, 1/2/3 = view mode, R = reset.
@@ -84,9 +93,14 @@ sequence translates to NCBI's protein exactly, codon 607 is CAG, exon 1 matches 
 GT), exon lengths, the editing site, the signal peptide and the receptor's atoms. Model: the shapes of the polymerase,
 ribosome, pore and ADAR2, intron lengths, chain folding and the timing (each step's real duration is in its caption).
 
-## Viewer: open your own OME-Zarr
+## Viewer: open your own OME-Zarr or TIFF
 `/viewer.html` (linked from the tour) opens OME-Zarr images (NGFF v0.4 / zarr v2 and v0.5 / zarr v3, including sharded
 arrays) from a URL, a local `.zarr` folder (button or drag and drop; read in place, nothing is uploaded), or a zipped `.ozx`.
+It also opens TIFF stacks: plain multi-page TIFF, ImageJ hyperstacks (channels, slices, frames, spacing, unit), OME-TIFF
+(dimension order, physical sizes, channel names and colours) and BigTIFF, from a file or URL. A TIFF is read whole into
+memory (up to ~2 billion voxels per channel); coarser levels are made by block averaging. Multi-file OME-TIFF and >4 GB
+ImageJ files are not supported: save as OME-TIFF or convert with bioformats2raw. If a file has no pixel size (or a
+wrong one), set it under the dataset info; every measurement and the segmentation then use it.
 - 3D: maximum-intensity projection or translucent volume, up to 4 channels with colour, contrast, invert, gamma; crop per axis.
 - Slices: XY, YZ, XZ at true physical aspect through a crosshair; hover shows raw values and position in µm.
 - Resolution: picks the finest level that fits ~16.8 M voxels per channel, shows the coarsest level first as a preview.
@@ -99,6 +113,19 @@ arrays) from a URL, a local `.zarr` folder (button or drag and drop; read in pla
   Positions are kept in µm, so measurements survive resolution changes and are recomputed on the level on screen.
   Export: measurements CSV (one row per measurement per channel) and line-profile CSV. Checked against numpy on the
   synthetic test image: identical counts, volumes, means, SDs, sums and profile values.
+- Reconstruct (segment into 3D objects): pick a channel, smooth (Gaussian, σ in µm), threshold (Otsu, or drag with a
+  magenta preview on the slices), optionally split touching objects (distance-transform watershed; the typical size is
+  estimated from the image when left blank), then filter by minimum volume and image edge. Each object gets a smoothed
+  3D surface you can click, a row in a sortable table (volume, equivalent diameter, surface area, sphericity, nearest
+  neighbour, per-channel mean / sum / max) and a coloured outline on the slices. Export the table as CSV (with every
+  setting used) and the surfaces as OBJ in µm. Runs in a Web Worker, all on your machine. Checked on a synthetic stack
+  with known answers (`scripts/make_test_tiff.py`: 30 nuclei plus 3 touching pairs, anisotropic voxels): 36 of 36 found,
+  centres within 0.64 µm (median 0.02), median volume error 0% (touching pairs -17% to +24%, where the true boundary is
+  a flat cut), threshold mask identical to scipy. Volumes and intensities come from the voxels; surface area and
+  sphericity come from the smoothed surface and are estimates. Classical methods only: crowded or unevenly lit tissue
+  will need a learned model (planned).
+
+  ![Reconstructed nuclei](media/viewer-reconstruct.png)
 - Not yet: annotation with notes, saving/loading sessions, HCS plates, labels (see `docs/pro-plan.md`).
 
 ## VR
