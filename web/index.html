@@ -114,6 +114,7 @@
       <li><i style="background:#8cc7ff"></i>Sodium ions, Na⁺ (drawn much larger than real)</li>
     </ul>
     <button id="release" class="deeper">⚡ Release a vesicle</button>
+    <button id="geneBtn" class="deeper alt" title="Follow the receptor's gene from DNA to RNA to protein (G)">🧬 Where do receptors come from? DNA → RNA → protein</button>
     <label class="auto"><input type="checkbox" id="molCut" checked /> Cutaway through the release site</label>
     <label class="auto"><input type="checkbox" id="molAuto" /> Repeat automatically</label>
     <p class="sub" id="molStatus"></p>
@@ -121,6 +122,28 @@
       <li><b class="m">Real</b> every protein's shape, atom by atom, from X-ray crystallography; cleft width ~20 nm; vesicle ~40 nm; this cleft's area (measured from the scan)</li>
       <li><b class="i">Model</b> how many proteins there are and where they sit, the drawn glutamate count (estimates are ~2,000–8,000 per vesicle), the ions, and the timing. The clock shows roughly when each step happens after a spike (the whole sequence takes a few milliseconds); the film runs ~2,000× slower, and molecules are drawn moving far slower still. The membrane merge conserves area, but it is simplified geometry, not a physics simulation</li>
       <li><b class="i">Not shown</b> water, most ions, synaptotagmin and the many other proteins that crowd a real synapse</li>
+    </ul>
+  </aside>
+  <aside id="genePanel" class="panel hidden">
+    <button id="geneBack">← Back to the synapse molecules</button>
+    <h2>DNA → RNA → protein: one real gene</h2>
+    <p class="sub">Mouse <i>Gria2</i>, which makes GluA2, a subunit of the AMPA receptors at the synapse. Every letter shown is the real sequence (NCBI RefSeq NM_013540.4, chromosome 3).</p>
+    <div id="geneSeq"></div>
+    <div class="geneCtl"><button id="genePlay">❚❚ Pause</button><button id="geneReplay">↺ Replay</button></div>
+    <div id="geneSteps"></div>
+    <label class="auto"><input type="checkbox" id="geneAuto" /> Repeat automatically</label>
+    <ul class="legend">
+      <li><i style="background:#5cd46b"></i>A <i style="background:#ff6161"></i>T <i style="background:#ffcc4d"></i>G <i style="background:#529eff"></i>C <i style="background:#ff8f38"></i>U (RNA) <i style="background:#ff8ce6"></i>I (inosine, edited)</li>
+      <li><i style="background:#a894d1"></i>RNA polymerase II (shape drawn, not atomic)</li>
+      <li><i style="background:#3b9fc4"></i>Exons <i style="background:#66666f"></i>introns (cut out)</li>
+      <li><i style="background:#6b80c7"></i>Ribosome, large subunit <i style="background:#ebc785"></i>small subunit, cut open</li>
+      <li><i style="background:#ff8c33"></i>Signal peptide (first 21 amino acids) <i style="background:#f2d973"></i>hydrophobic <i style="background:#6699ff"></i>+ <i style="background:#ff6b6b"></i>− <i style="background:#b3e6bf"></i>polar</li>
+      <li><i style="background:#4dd1c7"></i>GluA2 tetramer, atomic structure (PDB 3KG2)</li>
+    </ul>
+    <ul class="truth">
+      <li><b class="m">Real</b> every DNA, RNA and protein letter; the 122,778-letter gene and its exon layout; the Q/R editing site (codon 607); the 883-amino-acid chain and its signal peptide; the receptor's atomic structure</li>
+      <li><b class="i">Model</b> the shapes of the polymerase, ribosome, pore and ADAR2; intron lengths (drawn short); how the chain folds; the timing, labelled at each step</li>
+      <li><b class="i">Not shown</b> histones and chromatin, the spliceosome's many parts, the cap and tail proteins, folding helpers in the ER, and trafficking to the synapse</li>
     </ul>
   </aside>
   <div id="molCaption" class="hidden"><span id="capStep"></span><p id="capText"></p><span id="capClock"></span></div>

@@ -65,6 +65,25 @@ bound AMPA receptors light up and let Na⁺ through → unbinding, and a fresh v
   slower still. Water and most other proteins (synaptotagmin, complexin, transporters…) are not shown.
 - Why not real vesicles: at 8 nm/pixel the vesicles in this scan are too faint to detect reliably, so none are claimed.
 
+## Deepest level: DNA → RNA → protein (a model of one real gene)
+
+From the molecular view, **🧬 Where do receptors come from?** (or press **G**) follows the AMPA receptor back to its
+gene. Direct link: `/#genes`. Seven steps, with the real sequence shown letter by letter in the panel:
+
+1. **Gene** — mouse *Gria2* on chromosome 3, 122,778 letters, encoding GluA2
+2. **Transcription** — RNA polymerase II unwinds the helix and copies the real genomic DNA from the transcription start
+3. **RNA editing** — the intron folds back onto exon 11 and ADAR2 turns codon 607 from CAG (Q) into CIG, read as CGG (R)
+4. **Splicing** — introns (about 92% of the gene) loop out and are removed; the exons join
+5. **Export** — the mRNA leaves the nucleus through a nuclear pore
+6. **Translation** — a ribosome on the ER reads it at real speed (~5 amino acids per second), the 21-amino-acid signal
+   peptide threads into the ER, then sped up to all 883 amino acids
+7. **Assembly** — four subunits come together into the receptor (PDB 3KG2), the same channel that opens at the synapse
+
+Real: every letter (NCBI RefSeq NM_013540.4 and NC_000069.7, fetched and checked by `scripts/build_gene.py`: the coding
+sequence translates to NCBI's protein exactly, codon 607 is CAG, exon 1 matches the chromosome and intron 1 starts with
+GT), exon lengths, the editing site, the signal peptide and the receptor's atoms. Model: the shapes of the polymerase,
+ribosome, pore and ADAR2, intron lengths, chain folding and the timing (each step's real duration is in its caption).
+
 ## Viewer: open your own OME-Zarr
 `/viewer.html` (linked from the tour) opens OME-Zarr images (NGFF v0.4 / zarr v2 and v0.5 / zarr v3, including sharded
 arrays) from a URL, a local `.zarr` folder (button or drag and drop; read in place, nothing is uploaded), or a zipped `.ozx`.

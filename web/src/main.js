@@ -15,6 +15,7 @@ import { toggleVoice } from './voice.js';
 import { createSynapseView } from './synapse.js';
 import { createMoleculeView } from './molecules.js';
 import { setupVR } from './vr.js';
+import { createGeneView } from './genes.js';
 import { createRecorder } from './recorder.js';
 import { analyzeProbe, createProbeGraphics } from './probe.js';
 
@@ -424,13 +425,15 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing); }
   if (e.key === 'r') commands.reset();
   if (e.key === '1') applyMode('fluor'); if (e.key === '2') applyMode('em'); if (e.key === '3') applyMode('tissue');
+  if (gene.st.active) { if (e.key === 'Escape') closeGenes(); if (e.code === 'Space') { e.preventDefault(); setPlaying(!S.playing); $('genePlay').click(); } return; }
+  if (mol.st.active && e.key === 'g') { openGenes(); return; }
   if (mol.st.active) { if (e.key === 'Escape') closeMolecules(); if (e.code === 'Space') { e.preventDefault(); $('release').click(); } return; }
   if (syn.st.active) { if (e.key === 'Escape') closeSynapse(); if (e.key === '[') stepSection(-1); if (e.key === ']') stepSection(1); return; }
   if (e.key === 'p') $('probeBtn').click();
   if (e.key === 'Escape') { if (S.selected >= 0) select(-1); else if (P.placing || P.center) closeProbe(); }
 });
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); syn.resize(); mol.resize();
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); syn.resize(); mol.resize(); gene.resize();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
 });
 
@@ -446,7 +449,10 @@ function frame() {
   }
   if (fly) stepFly(dt);
   const xr = renderer.xr.isPresenting;
-  if (mol.st.active) {
+  if (gene.st.active) {
+    gene.tick(dt); if (!xr) gene.controls.update(); renderPass.scene = gene.scene; renderPass.camera = gene.camera; bloom.strength = 0.12;
+    xr ? vr.render(gene.scene, dt) : composer.render(); updateGeneHud();
+  } else if (mol.st.active) {
     mol.tick(dt); if (!xr) mol.controls.update(); renderPass.scene = mol.scene; renderPass.camera = mol.camera; bloom.strength = 0.12;
     xr ? vr.render(mol.scene, dt) : composer.render(); updateMolHud();
   } else if (syn.st.active) {
@@ -459,6 +465,8 @@ function frame() {
     const _t1 = performance.now(); composer.render(); PERF.render += performance.now() - _t1; const _t2 = performance.now(); labels.render(scene, camera); PERF.labels += performance.now() - _t2; PERF.frames++;
   }
   if (rec.on) {
+    if (gene.st.active && rec.auto) { const ph = gene.st.phase, P_ = gene.PHASES[ph];
+      rec.caption = P_?.text || ''; rec.step = P_?.text ? `DNA → RNA → PROTEIN (MODEL) · STEP ${geneStep(ph)} / 7` : ''; rec.sub = P_?.real || ''; }
     if (mol.st.active && rec.auto) { const ph = mol.st.dock ? 6 : mol.st.phase, ms = mol.realMs();
       rec.caption = ph >= 0 ? mol.PHASES[ph].text : ''; rec.step = ph >= 0 ? `MOLECULAR LEVEL (MODEL) · STEP ${ph + 1} / 7` : ''; rec.sub = ms == null ? '' : `${ms.toFixed(2)} ms after the spike, in real time`; }
     rec.draw();
@@ -477,7 +485,7 @@ function updateMolHud() {
   $('capClock').textContent = ms == null ? '' : `${ms.toFixed(2)} ms after the spike (real time)`;
   if (mol.st.fusion) $('molStatus').textContent = `${mol.boundCount()} of 16 receptors have glutamate bound`;
 }
-window.__lab = { get P() { return P; }, placeProbe: (c) => placeProbe(c), analyzeProbe, rec, get controls() { return controls; }, get camera() { return camera; }, S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
+window.__lab = { get P() { return P; }, placeProbe: (c) => placeProbe(c), analyzeProbe, rec, get controls() { return controls; }, get camera() { return camera; }, S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get gene() { return gene; }, get renderer() { return renderer; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
 
 
 // ---------- virtual probe ----------
@@ -619,6 +627,7 @@ $('synNb').onchange = (e) => syn.setNeighbours(e.target.checked);
 
 // the view hands control: whichever level is on screen, with sensible zoom limits for its scale
 function activeView() {
+  if (gene.st.active) return { camera: gene.camera, controls: gene.controls, min: 5, max: 2000 };        // nm
   if (mol.st.active) return { camera: mol.camera, controls: mol.controls, min: 20, max: 700 };           // nm
   if (syn.st.active) return { camera: syn.camera, controls: syn.controls, min: 0.8, max: 20 };           // µm
   return { camera, controls, min: 80, max: 8000 };                                                       // µm
@@ -656,15 +665,55 @@ $('release').onclick = () => { if (!mol.release()) toast('Wait for this release 
 $('molCut').onchange = (e) => mol.setCut(e.target.checked);
 $('molAuto').onchange = (e) => { mol.st.auto = e.target.checked; if (e.target.checked) mol.release(); };
 
+// ---------- DNA -> RNA -> protein (model, real sequence) ----------
+const gene = createGeneView(renderer);
+function openGenes() {
+  $('fade').style.opacity = 1;
+  setTimeout(async () => {
+    try {
+      geneFromMol = mol.st.active; mol.st.auto = false; $('molAuto').checked = false; mol.close();
+      await gene.open();
+      document.body.classList.add('gene', 'mol'); $('geneBack').textContent = geneFromMol ? '← Back to the synapse molecules' : '← Back to the cortex'; $('genePanel').classList.remove('hidden'); lastGenePh = -2;
+      $('geneSteps').innerHTML = gene.PHASES.slice(0, -1).filter((p, i) => i !== 6).map((p) => { const i = gene.PHASES.indexOf(p); return `<button data-ph="${i}" title="${p.text}">${['Gene', 'Transcribe', 'Edit', 'Splice', 'Export', 'Translate', '', 'Assemble'][i]}</button>`; }).join('');
+    } catch (err) { toast('Gene view failed: ' + err.message); console.error(err); mol.open(); }
+    $('fade').style.opacity = 0;
+  }, 450);
+}
+function closeGenes() {
+  gene.close(); document.body.classList.remove('gene'); $('genePanel').classList.add('hidden'); $('molCaption').classList.add('hidden'); lastPhase = -2;
+  if (geneFromMol) mol.open(); else document.body.classList.remove('mol');
+  if (location.hash === '#genes') history.replaceState(null, '', location.pathname + location.search);
+}
+let lastGenePh = -2, lastSeq = '', geneFromMol = false;
+const geneStep = (ph) => (ph < 6 ? ph + 1 : ph === 6 ? 6 : 7); // step 6 has a sped-up second half
+function updateGeneHud() {
+  const ph = gene.st.phase, cap = $('molCaption'), P_ = gene.PHASES[ph];
+  if (ph !== lastGenePh) {
+    lastGenePh = ph;
+    if (P_?.text) { $('capStep').textContent = `DNA → RNA → PROTEIN · ${geneStep(ph)} / 7`; $('capText').textContent = P_.text; $('capClock').textContent = P_.real; cap.classList.remove('hidden', 'in'); void cap.offsetWidth; cap.classList.add('in'); }
+    const k = ph === 6 ? 5 : ph; document.querySelectorAll('#geneSteps button').forEach((b) => b.classList.toggle('on', +b.dataset.ph === k));
+  }
+  const h = gene.hud(); if (h !== lastSeq) { lastSeq = h; $('geneSeq').innerHTML = h; }
+  $('genePlay').textContent = gene.st.playing ? '❚❚ Pause' : '▶ Play';
+}
+$('geneBtn').onclick = openGenes;
+$('geneBack').onclick = closeGenes;
+$('genePlay').onclick = () => { if (gene.st.t >= gene.END) gene.replay(); else gene.st.playing = !gene.st.playing; };
+$('geneReplay').onclick = () => gene.replay();
+$('geneAuto').onchange = (e) => (gene.st.auto = e.target.checked);
+$('geneSteps').onclick = (e) => { const b = e.target.closest('button'); if (b) gene.seek(+b.dataset.ph); };
+
 // ---------- VR (WebXR): whichever level is open, at a scale where it surrounds you ----------
 const vr = setupVR(renderer, {
   current() {
+    if (gene.st.active) return { scene: gene.scene, camera: gene.camera, target: gene.controls.target, unitsPerMetre: 40, onSelect: () => $('genePlay').click(), level: 'genes' };
     if (mol.st.active) return { scene: mol.scene, camera: mol.camera, target: mol.controls.target, unitsPerMetre: 40, onSelect: () => mol.release(), level: 'molecules' };
     if (syn.st.active) return { scene: syn.scene, camera: syn.camera, target: syn.controls.target, unitsPerMetre: 1.4, level: 'synapse' };
     return { scene, camera, target: controls.target, unitsPerMetre: 350, level: 'cortex' };
   },
-  onScale(level, s) { mol.st.xrScale = level === 'molecules' ? s : 0; },
+  onScale(level, s) { mol.st.xrScale = level === 'molecules' ? s : 0; gene.st.xrScale = level === 'genes' ? s : 0; },
 });
 
 renderer.setAnimationLoop(frame);
+if (location.hash === '#genes') openGenes(); // direct link to the DNA -> RNA -> protein level
 load().catch((e) => { $('loadText').textContent = 'Failed to load data: ' + e.message; console.error(e); });

@@ -113,3 +113,20 @@ body.probe #info { right: 362px; }
 body.probing #stage canvas { cursor: crosshair; }
 
 body.probe #toast { top: auto; bottom: 92px; }
+
+/* DNA -> RNA -> protein */
+#genePanel { top: 72px; left: 16px; width: 330px; padding: 12px 14px; max-height: calc(100vh - 100px); overflow: auto; }
+#genePanel h2 { margin: 10px 0 2px; font-size: 14px; }
+#genePanel .sub { margin: 0 0 8px; color: var(--dim); font-size: 12px; }
+#geneBack, .geneCtl button, #geneSteps button { font: inherit; font-size: 12.5px; background: rgba(255,255,255,.07); color: var(--fg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+#geneSeq { font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; word-break: break-all; min-height: 58px; }
+#geneSeq .bA { color: #5cd46b; } #geneSeq .bT { color: #ff6161; } #geneSeq .bG { color: #ffcc4d; } #geneSeq .bC { color: #529eff; } #geneSeq .bU { color: #ff8f38; } #geneSeq .bI { color: #ff8ce6; font-weight: 700; }
+#geneSeq .hit { outline: 1px solid #ff8ce6; border-radius: 3px; padding: 0 2px; } #geneSeq .sig { color: #ff8c33; } #geneSeq .cur { color: var(--accent); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.geneCtl { display: flex; gap: 6px; margin-bottom: 8px; }
+#geneSteps { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+#geneSteps button { padding: 3px 7px; font-size: 11.5px; } #geneSteps button.on { border-color: var(--accent); color: var(--accent); }
+#genePanel label.auto { display: flex; gap: 8px; align-items: center; font-size: 12.5px; margin: 0 0 8px; cursor: pointer; }
+#genePanel .legend i { margin-left: 2px; }
+body.gene #molPanel { display: none !important; }
+.deeper.alt { margin-top: 6px; background: rgba(255,140,230,.08); border-color: rgba(255,140,230,.4); }
