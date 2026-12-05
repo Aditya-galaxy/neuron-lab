@@ -96,15 +96,20 @@
       <li><i style="background:#ff4088"></i>Glutamate, the neurotransmitter</li>
       <li><i style="background:#dbcdae"></i>Lipid membranes, ~5 nm thick</li>
       <li><i style="background:#fff27a"></i>Binding domain glows while glutamate is bound</li>
+      <li><i style="background:#73ff8c"></i>Calcium ions, Ca²⁺ (drawn much larger than real)</li>
+      <li><i style="background:#8cc7ff"></i>Sodium ions, Na⁺ (drawn much larger than real)</li>
     </ul>
     <button id="release" class="deeper">⚡ Release a vesicle</button>
+    <label class="auto"><input type="checkbox" id="molCut" checked /> Cutaway through the release site</label>
+    <label class="auto"><input type="checkbox" id="molAuto" /> Repeat automatically</label>
     <p class="sub" id="molStatus"></p>
     <ul class="truth">
       <li><b class="m">Real</b> every protein's shape, atom by atom, from X-ray crystallography; cleft width ~20 nm; vesicle ~40 nm; this cleft's area (measured from the scan)</li>
-      <li><b class="i">Model</b> how many proteins there are and where they sit, the drawn glutamate count (estimates are ~2,000–8,000 per vesicle), and timing, slowed ~1,000,000×. In reality this all happens in under a millisecond</li>
-      <li><b class="i">Not shown</b> water, ions, and the many other proteins that crowd a real synapse</li>
+      <li><b class="i">Model</b> how many proteins there are and where they sit, the drawn glutamate count (estimates are ~2,000–8,000 per vesicle), the ions, and the timing. The clock shows roughly when each step happens after a spike (the whole sequence takes a few milliseconds); the film runs ~2,000× slower, and molecules are drawn moving far slower still. The membrane merge conserves area, but it is simplified geometry, not a physics simulation</li>
+      <li><b class="i">Not shown</b> water, most ions, synaptotagmin and the many other proteins that crowd a real synapse</li>
     </ul>
   </aside>
+  <div id="molCaption" class="hidden"><span id="capStep"></span><p id="capText"></p><span id="capClock"></span></div>
   <div id="fade"></div>
 
   <div id="hands" class="hidden">

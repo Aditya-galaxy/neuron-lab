@@ -79,7 +79,8 @@ html, body { margin: 0; height: 100%; background: #000; color: var(--fg); overfl
 #synList button { text-align: left; font: inherit; font-size: 12px; background: rgba(255,176,77,.08); border: 1px solid rgba(255,176,77,.35); color: var(--fg); border-radius: 7px; padding: 6px 8px; cursor: pointer; }
 #synList button:hover { background: rgba(255,176,77,.18); }
 #synList h3 { margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 600; }
-body.syn #left, body.syn #info, body.syn #bottom, body.syn .modes, body.syn #stage > div { display: none !important; }
+body.syn #left, body.syn #info, body.syn #bottom, body.syn .modes, body.syn #stage > div,
+body.mol #left, body.mol #info, body.mol #bottom, body.mol .modes, body.mol #stage > div { display: none !important; }
 
 .deeper { display: block; width: 100%; margin: 10px 0 4px; font: inherit; font-size: 13px; font-weight: 600; background: linear-gradient(90deg, rgba(255,45,111,.22), rgba(255,176,77,.18)); color: var(--fg); border: 1px solid rgba(255,90,122,.5); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
 .deeper:hover { background: linear-gradient(90deg, rgba(255,45,111,.34), rgba(255,176,77,.28)); }
@@ -88,3 +89,14 @@ body.syn #left, body.syn #info, body.syn #bottom, body.syn .modes, body.syn #sta
 #molPanel .sub { margin: 0 0 8px; color: var(--dim); font-size: 12px; }
 #molBack { font: inherit; font-size: 12.5px; background: rgba(255,255,255,.07); color: var(--fg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
 body.mol #synPanel { display: none !important; }
+#molCaption { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(720px, calc(100vw - 380px)); text-align: center; pointer-events: none;
+  background: rgba(5,8,10,.62); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; backdrop-filter: blur(10px); }
+#molCaption.in { animation: capIn .5s ease-out; }
+@keyframes capIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+#capStep { font-size: 11px; letter-spacing: .1em; color: var(--dim); }
+#capText { margin: 4px 0 6px; font-size: 19px; line-height: 1.35; font-weight: 500; }
+#capClock { font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
+#molPanel label.auto { display: flex; gap: 8px; align-items: center; font-size: 12.5px; margin: 6px 0 0; cursor: pointer; }
+#vrBtn { position: fixed; right: 16px; bottom: 16px; z-index: 5; font: inherit; font-size: 12.5px; background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 12px; cursor: pointer; backdrop-filter: blur(14px); text-decoration: none; }
+#vrBtn:disabled, #vrBtn[disabled] { color: var(--dim); cursor: default; }

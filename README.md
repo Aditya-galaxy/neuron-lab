@@ -35,15 +35,31 @@ keeps a contact only if the cleft segmentation has a cleft touching both cells. 
 the connection table.
 
 ## Go deeper: molecules (a model)
-From a synapse, "Go deeper" opens a 240 × 240 nm patch at the centre of its cleft, viewed from inside the
-20 nm gap. Press Release (or Space) to fire a vesicle: it fuses, glutamate spreads across the cleft, and
-receptor binding domains glow while bound.
+From a synapse, "Go deeper" opens a 240 × 240 nm patch at the centre of its cleft, shown as a cutaway through
+the release site. Press Release (or Space) to fire a vesicle. A caption and a real-time clock walk through 7 steps:
+Ca²⁺ enters through channels → SNAREs zip and close the gap → a fusion pore opens → the vesicle collapses into the
+membrane (area-conserving: the presynaptic membrane moves outward to make room) → glutamate crosses the cleft →
+bound AMPA receptors light up and let Na⁺ through → unbinding, and a fresh vesicle docks.
 - Real: protein shapes, atom by atom, from the PDB: AMPA receptor 3KG2, NMDA receptor 4PE5, SNARE complex 1SFC
   (`scripts/build_molecules.py` orients them in the membrane); cleft ~20 nm; vesicle ~40 nm; this cleft's area,
   measured from the segmentation.
 - Model: protein counts and positions (16 receptors in a nanocluster), 2,000 glutamate drawn (estimates are
-  ~2,000–8,000 per vesicle), and timing slowed ~1,000,000×. Water, ions and other proteins are not shown.
+  ~2,000–8,000 per vesicle), ions (drawn far larger than real), the membrane geometry, and timing. The clock
+  shows roughly when each step happens after a spike (~5 ms in all); the film runs ~2,000× slower, and molecules move
+  slower still. Water and most other proteins (synaptotagmin, complexin, transporters…) are not shown.
 - Why not real vesicles: at 8 nm/pixel the vesicles in this scan are too faint to detect reliably, so none are claimed.
+
+## VR
+The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
+1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the
+molecular level, grip fires a vesicle. It works in the Quest browser or Vision Pro Safari when they reach the dev
+server over the LAN (`npx vite --host`; WebXR needs https except on localhost), or in desktop Chrome with a PC headset.
+It has not been tested on a headset yet.
+
+## Demo video
+`window.__lab.rec.start()` / `.stop('name.webm')` records the canvas with captions; the dev server saves it to
+`media/` (dev-only middleware in `web/vite.config.js`). Convert it for X with
+`ffmpeg -i media/demo.webm -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart media/neuron-lab-demo.mp4`.
 
 ## What is real
 - Measured: neuron positions, 3D shapes (segmentation v1300), connections and synapse counts, EM tissue, tuning, activity.

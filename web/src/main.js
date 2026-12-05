@@ -14,6 +14,8 @@ import { startHands, stopHands } from './hands.js';
 import { toggleVoice } from './voice.js';
 import { createSynapseView } from './synapse.js';
 import { createMoleculeView } from './molecules.js';
+import { setupVR } from './vr.js';
+import { createRecorder } from './recorder.js';
 
 const $ = (id) => document.getElementById(id);
 const GCAMP = new THREE.Color(0.35, 1.0, 0.5);   // GCaMP emission ~510 nm
@@ -425,19 +427,39 @@ function frame() {
     const _t0 = performance.now(); colourFrame(dt); drawSpark(); PERF.colour += performance.now() - _t0;
   }
   if (fly) stepFly(dt);
+  const xr = renderer.xr.isPresenting;
   if (mol.st.active) {
-    mol.tick(dt); mol.controls.update(); renderPass.scene = mol.scene; renderPass.camera = mol.camera; bloom.strength = 0.12;
-    composer.render(); if (mol.st.fusion) $('molStatus').textContent = `${mol.boundCount()} of 16 receptors have glutamate bound`;
+    mol.tick(dt); if (!xr) mol.controls.update(); renderPass.scene = mol.scene; renderPass.camera = mol.camera; bloom.strength = 0.12;
+    xr ? vr.render(mol.scene, dt) : composer.render(); updateMolHud();
   } else if (syn.st.active) {
-    syn.tick(clock.elapsedTime); syn.controls.update(); renderPass.scene = syn.scene; renderPass.camera = syn.camera; bloom.strength = 0.25;
-    composer.render();
+    syn.tick(clock.elapsedTime); if (!xr) syn.controls.update(); renderPass.scene = syn.scene; renderPass.camera = syn.camera; bloom.strength = 0.25;
+    xr ? vr.render(syn.scene, dt) : composer.render();
+  } else if (xr) {
+    vr.render(scene, dt);
   } else {
     controls.update(); renderPass.scene = scene; renderPass.camera = camera;
     const _t1 = performance.now(); composer.render(); PERF.render += performance.now() - _t1; const _t2 = performance.now(); labels.render(scene, camera); PERF.labels += performance.now() - _t2; PERF.frames++;
   }
-  requestAnimationFrame(frame);
+  if (rec.on) {
+    if (mol.st.active && rec.auto) { const ph = mol.st.dock ? 6 : mol.st.phase, ms = mol.realMs();
+      rec.caption = ph >= 0 ? mol.PHASES[ph].text : ''; rec.step = ph >= 0 ? `MOLECULAR LEVEL (MODEL) · STEP ${ph + 1} / 7` : ''; rec.sub = ms == null ? '' : `${ms.toFixed(2)} ms after the spike, in real time`; }
+    rec.draw();
+  }
 }
-window.__lab = { S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
+const rec = createRecorder(renderer.domElement);
+let lastPhase = -2;
+function updateMolHud() {
+  const ph = mol.st.phase, ms = mol.realMs(), cap = $('molCaption');
+  if (ph !== lastPhase) {
+    lastPhase = ph;
+    if (ph >= 0 && mol.PHASES[ph].text) { $('capStep').textContent = `${ph + 1} / ${mol.PHASES.length - 1}`; $('capText').textContent = mol.PHASES[ph].text; cap.classList.remove('hidden'); cap.classList.remove('in'); void cap.offsetWidth; cap.classList.add('in'); }
+    else if (!mol.st.dock) cap.classList.add('hidden');
+    if (mol.st.dock) { $('capStep').textContent = '7 / 7'; $('capText').textContent = mol.PHASES[6].text; }
+  }
+  $('capClock').textContent = ms == null ? '' : `${ms.toFixed(2)} ms after the spike (real time)`;
+  if (mol.st.fusion) $('molStatus').textContent = `${mol.boundCount()} of 16 receptors have glutamate bound`;
+}
+window.__lab = { rec, get controls() { return controls; }, get camera() { return camera; }, S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
 
 
 // ---------- synapses: markers, per-cell synapse clouds, and the zoom-in view ----------
@@ -547,6 +569,18 @@ function closeMolecules() {
 }
 $('molBack').onclick = closeMolecules;
 $('release').onclick = () => { if (!mol.release()) toast('Wait for this release to finish', 1500); };
+$('molCut').onchange = (e) => mol.setCut(e.target.checked);
+$('molAuto').onchange = (e) => { mol.st.auto = e.target.checked; if (e.target.checked) mol.release(); };
 
-frame();
+// ---------- VR (WebXR): whichever level is open, at a scale where it surrounds you ----------
+const vr = setupVR(renderer, {
+  current() {
+    if (mol.st.active) return { scene: mol.scene, camera: mol.camera, target: mol.controls.target, unitsPerMetre: 40, onSelect: () => mol.release(), level: 'molecules' };
+    if (syn.st.active) return { scene: syn.scene, camera: syn.camera, target: syn.controls.target, unitsPerMetre: 1.4, level: 'synapse' };
+    return { scene, camera, target: controls.target, unitsPerMetre: 350, level: 'cortex' };
+  },
+  onScale(level, s) { mol.st.xrScale = level === 'molecules' ? s : 0; },
+});
+
+renderer.setAnimationLoop(frame);
 load().catch((e) => { $('loadText').textContent = 'Failed to load data: ' + e.message; console.error(e); });
