@@ -1,0 +1,8 @@
+data/raw/
+.venv/
+web/node_modules/
+web/dist/
+web/public/mediapipe/
+data/*.log
+.DS_Store
+__pycache__/

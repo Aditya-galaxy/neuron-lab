@@ -1,0 +1,56 @@
+# Neuron Lab
+
+Explore a real piece of mouse visual cortex in 3D: 12,894 recorded neurons, 148 full 3D cell shapes,
+8,128 measured synaptic connections, a real electron-microscope section, and each neuron's measured
+response replayed over time. Built from the public MICrONS release (Allen Institute, Baylor, Princeton).
+
+## Run
+```
+npm --prefix web install && npm --prefix web run assets   # once: MediaPipe runtime + hand model, served locally
+npm --prefix web run dev                                  # http://localhost:5287
+```
+Rebuild the data (≈10 min, downloads ~500 MB to data/raw first — see scripts/build_data.py):
+```
+uv sync && uv run python scripts/build_data.py
+uv run python scripts/proof_roots.py && uv run python scripts/build_synapses_all.py   # synapse scenes (~2 min each)
+uv run python scripts/build_molecules.py                                             # PDB structures
+```
+
+## Controls
+Drag to rotate, scroll to zoom, click a neuron for details. Space = play, 1/2/3 = view mode, R = reset.
+✋ Hands: pinch + move to rotate, pinch with both hands to zoom (webcam, runs locally).
+🎙 Voice (Chrome only): play, pause, two photon, electron, tissue, layer four, all layers, orientation, reset.
+
+## Zoom into a synapse
+Click a proofread neuron (one with a full shape). Its info panel lists real synapses you can fly into.
+Each opens a 4 × 4 × 3.2 µm cube: 21 real electron-microscope sections (8 nm/pixel, 40 nm apart) and
+3D surfaces rebuilt from the segmentation for the sending axon (amber), the receiving cell (blue), ~30
+neighbouring processes (grey), and every synaptic cleft in the cube (red; this synapse's cleft glows).
+The 3D is cut at the current section, so shapes line up with the image. Use [ and ] to step through sections.
+
+How the synapses were found: the full v1300 synapse table is one 20 GB gzip stream (~12 h to download
+here), so `scripts/build_synapses_all.py` finds them directly. It takes pairs the published connection
+table lists as connected, finds where the sending cell comes within 250 nm of the receiving cell, and
+keeps a contact only if the cleft segmentation has a cleft touching both cells. Direction comes from
+the connection table.
+
+## Go deeper: molecules (a model)
+From a synapse, "Go deeper" opens a 240 × 240 nm patch at the centre of its cleft, viewed from inside the
+20 nm gap. Press Release (or Space) to fire a vesicle: it fuses, glutamate spreads across the cleft, and
+receptor binding domains glow while bound.
+- Real: protein shapes, atom by atom, from the PDB: AMPA receptor 3KG2, NMDA receptor 4PE5, SNARE complex 1SFC
+  (`scripts/build_molecules.py` orients them in the membrane); cleft ~20 nm; vesicle ~40 nm; this cleft's area,
+  measured from the segmentation.
+- Model: protein counts and positions (16 receptors in a nanocluster), 2,000 glutamate drawn (estimates are
+  ~2,000–8,000 per vesicle), and timing slowed ~1,000,000×. Water, ions and other proteins are not shown.
+- Why not real vesicles: at 8 nm/pixel the vesicles in this scan are too faint to detect reliably, so none are claimed.
+
+## What is real
+- Measured: neuron positions, 3D shapes (segmentation v1300), connections and synapse counts, EM tissue, tuning, activity.
+- Activity is `in_vivo_mean_resp`: each neuron's response averaged over repeats of the same natural movie clips
+  (120 time bins; the release does not document the bin width). It is a replay, not a live recording.
+- Illustrative: pulses travelling along connections (wiring is real, timing is not measured).
+- Approximate: "Fresh tissue" colours.
+
+Data: Ding et al. 2025, Nature, "Functional connectomics reveals general wiring rule in mouse visual cortex";
+MICrONS Consortium. Data is CC-BY 4.0 — credit MICrONS if you share images.

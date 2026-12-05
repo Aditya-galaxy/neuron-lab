@@ -1,0 +1,15 @@
+[project]
+name = "neuron-lab-data"
+version = "0.1.0"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "pandas<2",
+    "numpy<2",
+    "cloud-volume",
+    "trimesh",
+    "fast-simplification",
+    "pillow>=12.3.0",
+    "pymeshlab>=2025.7.post1",
+    "scikit-image>=0.25.2",
+    "scipy>=1.15.3",
+]

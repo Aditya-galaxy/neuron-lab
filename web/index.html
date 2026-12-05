@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neuron Lab — a real cubic millimetre of mouse visual cortex</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="stage"></div>
+
+  <header id="top">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>Neuron Lab</h1>
+        <p>Real mouse visual cortex · MICrONS · <span id="stats">loading…</span></p>
+      </div>
+    </div>
+    <div class="modes" role="radiogroup" aria-label="View as">
+      <button data-mode="fluor" class="on" title="What a two-photon microscope sees: GCaMP calcium indicator glows green when a neuron fires">Two-photon</button>
+      <button data-mode="em" title="Electron microscope: real grayscale tissue, structure only">Electron microscope</button>
+      <button data-mode="tissue" title="Approximate look of fresh, unstained gray matter">Fresh tissue</button>
+    </div>
+  </header>
+
+  <aside id="left" class="panel">
+    <h2>Show</h2>
+    <label><input type="checkbox" id="showSomas" checked /> All 12,894 recorded neurons</label>
+    <label><input type="checkbox" id="showMeshes" checked /> Full 3D shapes (148 proofread)</label>
+    <label><input type="checkbox" id="showEdges" checked /> Measured connections</label>
+    <label><input type="checkbox" id="showEM" checked /> Electron-microscope section</label>
+    <label><input type="checkbox" id="showActivity" checked /> Activity</label>
+    <h2>Layers</h2>
+    <div id="layers"></div>
+    <h2>What's real here</h2>
+    <ul class="truth">
+      <li><b class="m">Measured</b> cell positions, 3D shapes, synaptic connections, EM tissue, activity</li>
+      <li><b class="m">Averaged</b> activity is each neuron's response averaged over repeats of the same movie clips, replayed — not a live feed</li>
+      <li><b class="i">Illustrative</b> pulses travelling along connections (real wiring, timing not measured)</li>
+      <li><b class="i">Approximate</b> "Fresh tissue" colours</li>
+    </ul>
+  </aside>
+
+  <aside id="info" class="panel hidden">
+    <button class="close" id="infoClose" aria-label="Close">×</button>
+    <h2 id="infoTitle">Neuron</h2>
+    <dl id="infoBody"></dl>
+    <canvas id="spark" width="300" height="70"></canvas>
+    <div class="row">
+      <canvas id="grating" width="70" height="70" title="Preferred stimulus orientation (measured)"></canvas>
+      <p id="oriText"></p>
+    </div>
+  </aside>
+
+  <footer id="bottom" class="panel">
+    <button id="play" aria-label="Play">▶</button>
+    <input type="range" id="scrub" min="0" max="119" step="0.01" value="0" aria-label="Time" />
+    <span id="t">bin 0 / 120</span>
+    <select id="speed" aria-label="Speed">
+      <option value="4">slow</option><option value="10" selected>normal</option><option value="25">fast</option>
+    </select>
+    <span class="sep"></span>
+    <button id="handsBtn" title="Control with your hands via webcam (pinch to rotate, two-hand pinch to zoom)">✋ Hands</button>
+    <button id="voiceBtn" title="Voice commands: play, pause, two-photon, electron, tissue, layer four, reset">🎙 Voice</button>
+    <button id="resetBtn" title="Reset view (R)">⟲</button>
+  </footer>
+
+  <aside id="synPanel" class="panel hidden">
+    <button id="synBack">← Back to cortex</button>
+    <h2 id="synTitle">Synapse</h2>
+    <p id="synSub" class="sub"></p>
+    <ul class="legend">
+      <li><i style="background:#ffb04d"></i>Sending axon (presynaptic)</li>
+      <li><i style="background:#47c8ff"></i>Receiving cell (postsynaptic)</li>
+      <li><i style="background:#ff2d6f"></i>This synapse's cleft, the ~20 nm gap neurotransmitter crosses (glows through the cells)</li>
+      <li><i style="background:#b3364f"></i>Other synapses in this cube</li>
+      <li><i style="background:#c9cdc8"></i>Neighbouring axons, dendrites, glia</li>
+    </ul>
+    <label>Section <span id="secLabel"></span>
+      <input type="range" id="secSlider" min="0" max="19" step="1" /></label>
+    <label><input type="checkbox" id="synCut" checked /> Cut 3D at the section</label>
+    <label><input type="checkbox" id="synEM" checked /> Electron-microscope section</label>
+    <label><input type="checkbox" id="synNb" checked /> Neighbouring processes</label>
+    <button id="goDeeper" class="deeper">Go deeper: molecules at this cleft →</button>
+    <p class="note">The microscope image is real (8 nm per pixel), and the 3D surfaces are rebuilt from the same scan. The colours are labels, because an electron microscope only sees in gray. In the image, dark ovals are mitochondria, and the clusters of small circles beside the cleft are synaptic vesicles that hold neurotransmitter. Use [ and ] to step through sections.</p>
+  </aside>
+  <aside id="molPanel" class="panel hidden">
+    <button id="molBack">← Back to synapse</button>
+    <h2>Molecular level: a model</h2>
+    <p class="sub" id="molSub"></p>
+    <ul class="legend">
+      <li><i style="background:#4dd1c7"></i>AMPA receptors (PDB 3KG2): open fast when glutamate binds</li>
+      <li><i style="background:#9e80f2"></i>NMDA receptors (PDB 4PE5): slower, act as coincidence detectors</li>
+      <li><i style="background:#ffbd4d"></i>SNARE complexes (PDB 1SFC): zip the vesicle onto the membrane</li>
+      <li><i style="background:#ff4088"></i>Glutamate, the neurotransmitter</li>
+      <li><i style="background:#dbcdae"></i>Lipid membranes, ~5 nm thick</li>
+      <li><i style="background:#fff27a"></i>Binding domain glows while glutamate is bound</li>
+    </ul>
+    <button id="release" class="deeper">⚡ Release a vesicle</button>
+    <p class="sub" id="molStatus"></p>
+    <ul class="truth">
+      <li><b class="m">Real</b> every protein's shape, atom by atom, from X-ray crystallography; cleft width ~20 nm; vesicle ~40 nm; this cleft's area (measured from the scan)</li>
+      <li><b class="i">Model</b> how many proteins there are and where they sit, the drawn glutamate count (estimates are ~2,000–8,000 per vesicle), and timing, slowed ~1,000,000×. In reality this all happens in under a millisecond</li>
+      <li><b class="i">Not shown</b> water, ions, and the many other proteins that crowd a real synapse</li>
+    </ul>
+  </aside>
+  <div id="fade"></div>
+
+  <div id="hands" class="hidden">
+    <video id="cam" playsinline muted></video>
+    <canvas id="handCanvas"></canvas>
+    <p id="handHint">Pinch thumb + index and move to rotate · pinch with both hands to zoom</p>
+  </div>
+  <div id="toast" class="hidden"></div>
+  <div id="loading"><div class="spinner"></div><p id="loadText">Loading cortex…</p></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
