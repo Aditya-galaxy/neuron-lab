@@ -1,6 +1,9 @@
 // Neuron Lab — explore a real piece of mouse visual cortex (MICrONS) in 3D.
 // Units: micrometres. Data y = cortical depth (pia -> white matter); the root group flips it so the surface is up.
 import * as THREE from 'three';
+import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast; // fast picking on the 148 detailed neuron meshes
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -187,7 +190,7 @@ async function loadMeshes(ids) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 8, nv * 3), 3));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, 8 + nv * 12, nf * 3), 1));
-    g.computeVertexNormals(); g.computeBoundingSphere();
+    g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundsTree();
     const shade = 0.82 + 0.18 * ((i * 2654435761) % 1000) / 1000;
     const matFluor = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const matSolid = new THREE.MeshStandardMaterial({ color: new THREE.Color(shade, shade * 0.99, shade * 0.95), roughness: 0.55, metalness: 0, transparent: true });
@@ -336,13 +339,13 @@ function select(i) {
     ['Layer', n.layer], ['Area', n.area === 'V1' ? 'V1 (primary visual cortex)' : `${n.area} (higher visual area)`],
     ['Depth', `${Math.abs(Math.round(n.p[1]))} µm ${n.p[1] < 0 ? 'above' : 'below'} the volume's middle`],
     ['Full 3D shape', n.mesh ? `yes (${n.proof === 'whole_cell' ? 'whole cell proofread' : 'axon proofread'})` : 'no — soma only'],
-    ['Sends to', `${outDeg[i]} measured partner${outDeg[i] === 1 ? '' : 's'}`], ['Receives from', `${inDeg[i]} measured partner${inDeg[i] === 1 ? '' : 's'}`],
+    ['Sends to', `${outDeg[i]} recorded neuron${outDeg[i] === 1 ? '' : 's'}`], ['Receives from', `${inDeg[i]} recorded neuron${inDeg[i] === 1 ? '' : 's'}`],
     ['Orientation selectivity', n.osi == null ? '—' : n.osi.toFixed(2) + (n.osi > 0.5 ? ' (sharp)' : n.osi > 0.25 ? ' (moderate)' : ' (broad)')],
     ['Digital-twin fit', n.fit == null ? '—' : n.fit.toFixed(2)],
   ];
   $('infoBody').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   $('oriText').textContent = n.ori == null ? 'No orientation preference measured.'
-    : `Fires most for edges tilted ~${Math.round(n.ori)}° (measured with moving-texture stimuli). Measured partners highlighted; blue = inputs.`;
+    : `Fires most for edges tilted ~${Math.round(n.ori)}° (measured with moving-texture stimuli). Its measured partners among recorded neurons are highlighted; blue = inputs.`;
   drawGrating(n.ori);
   showSynapseLinks(i);
 }
@@ -382,7 +385,7 @@ for (const [id, key] of [['showSomas', 'somas'], ['showMeshes', 'meshes'], ['sho
 $('handsBtn').onclick = async () => {
   const on = !$('handsBtn').classList.contains('on');
   $('handsBtn').classList.toggle('on', on); $('hands').classList.toggle('hidden', !on);
-  try { on ? await startHands({ camera, controls, toast }) : stopHands(); }
+  try { on ? await startHands({ getView: activeView, toast }) : stopHands(); }
   catch (err) { toast('Hand tracking failed: ' + err.message); $('handsBtn').classList.remove('on'); $('hands').classList.add('hidden'); }
 };
 const commands = {
@@ -412,13 +415,14 @@ addEventListener('resize', () => {
 });
 
 // ---------- loop ----------
+const PERF = { colour: 0, render: 0, labels: 0, frames: 0 }; // per-frame cost probe (window.__lab.perf)
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (ready) {
     if (S.playing) { S.t = (S.t + dt * S.speed) % BINS; $('scrub').value = S.t; }
     $('t').textContent = `bin ${Math.floor(S.t) + 1} / ${BINS}`;
-    colourFrame(dt); drawSpark();
+    const _t0 = performance.now(); colourFrame(dt); drawSpark(); PERF.colour += performance.now() - _t0;
   }
   if (fly) stepFly(dt);
   if (mol.st.active) {
@@ -429,11 +433,11 @@ function frame() {
     composer.render();
   } else {
     controls.update(); renderPass.scene = scene; renderPass.camera = camera;
-    composer.render(); labels.render(scene, camera);
+    const _t1 = performance.now(); composer.render(); PERF.render += performance.now() - _t1; const _t2 = performance.now(); labels.render(scene, camera); PERF.labels += performance.now() - _t2; PERF.frames++;
   }
   requestAnimationFrame(frame);
 }
-window.__lab = { S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, get mol() { return mol; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
+window.__lab = { S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
 
 
 // ---------- synapses: markers, per-cell synapse clouds, and the zoom-in view ----------
@@ -507,6 +511,12 @@ $('synEM').onchange = (e) => syn.setEM(e.target.checked);
 $('synNb').onchange = (e) => syn.setNeighbours(e.target.checked);
 
 
+// the view hands control: whichever level is on screen, with sensible zoom limits for its scale
+function activeView() {
+  if (mol.st.active) return { camera: mol.camera, controls: mol.controls, min: 20, max: 700 };           // nm
+  if (syn.st.active) return { camera: syn.camera, controls: syn.controls, min: 0.8, max: 20 };           // µm
+  return { camera, controls, min: 80, max: 8000 };                                                       // µm
+}
 // ---------- molecular level (model) ----------
 const mol = createMoleculeView(renderer);
 function cleftAreaUm2() { // measured: half the surface area of this synapse's segmented cleft (a thin sheet)
@@ -524,7 +534,7 @@ $('goDeeper').onclick = () => {
       syn.st.active = false; syn.controls.enabled = false; renderer.localClippingEnabled = false;
       await mol.open();
       document.body.classList.add('mol'); $('molPanel').classList.remove('hidden');
-      $('molSub').textContent = area ? `This cleft measures about ${area.toFixed(2)} µm² (${Math.round(area * 1e6).toLocaleString()} nm²). Shown: a 240 × 240 nm patch at its centre (${(0.0576 / area * 100).toFixed(0)}% of it).` : 'A 240 × 240 nm patch of the cleft.';
+      $('molSub').textContent = area ? `This cleft is roughly ${area.toFixed(2)} µm², estimated from its segmented surface (${Math.round(area * 1e6).toLocaleString()} nm²). Shown: a 240 × 240 nm patch at its centre (${(0.0576 / area * 100).toFixed(0)}% of it).` : 'A 240 × 240 nm patch of the cleft.';
       $('molStatus').textContent = 'Press Release, or Space, to fire a vesicle.';
       setTimeout(() => mol.release(), 1200);
     } catch (err) { toast('Molecular view failed: ' + err.message); syn.st.active = true; syn.controls.enabled = true; }

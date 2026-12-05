@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 let landmarker, stream, running = false, raf = 0, lastVideoTime = -1;
 let prevOne = null, prevTwo = null;
-const sph = new THREE.Spherical(), off = new THREE.Vector3();
+const sph = new THREE.Spherical(), off = new THREE.Vector3(), Y_UP = new THREE.Vector3(0, 1, 0);
 
 const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function pinch(lm) {
@@ -14,7 +14,7 @@ function pinch(lm) {
   return d(lm[4], lm[8]) < 0.38 * size ? { x: (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 } : null;
 }
 
-export async function startHands({ camera, controls, toast }) {
+export async function startHands({ getView, toast }) {
   if (!landmarker) {
     toast('Loading hand tracking…', 2000);
     const files = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
@@ -38,6 +38,7 @@ export async function startHands({ camera, controls, toast }) {
     lastVideoTime = video.currentTime;
     const res = landmarker.detectForVideo(video, performance.now());
     ctx.clearRect(0, 0, 640, 480);
+    const { camera, controls, min, max } = getView();
     const pinches = [];
     for (const lm of res.landmarks || []) {
       const p = pinch(lm); if (p) pinches.push(p);
@@ -49,16 +50,18 @@ export async function startHands({ camera, controls, toast }) {
       if (prevOne) {
         // video is mirrored on screen, so raw x moving down = hand moving right for the user
         const dx = -(p.x - prevOne.x), dy = p.y - prevOne.y;
-        off.subVectors(camera.position, controls.target); sph.setFromVector3(off);
+        // orbit in the camera's own up frame (the molecule view is z-up), as OrbitControls does
+        const q = new THREE.Quaternion().setFromUnitVectors(camera.up, Y_UP), qi = q.clone().invert();
+        off.subVectors(camera.position, controls.target).applyQuaternion(q); sph.setFromVector3(off);
         sph.theta -= dx * Math.PI * 2.2; sph.phi = THREE.MathUtils.clamp(sph.phi - dy * Math.PI * 1.6, 0.05, Math.PI - 0.05);
-        off.setFromSpherical(sph); camera.position.copy(controls.target).add(off);
+        off.setFromSpherical(sph).applyQuaternion(qi); camera.position.copy(controls.target).add(off);
       }
       prevOne = p; prevTwo = null;
     } else if (pinches.length === 2) {
       const dist = d(pinches[0], pinches[1]);
       if (prevTwo) {
         off.subVectors(camera.position, controls.target);
-        const len = THREE.MathUtils.clamp(off.length() * (prevTwo / dist), 80, 8000);
+        const len = THREE.MathUtils.clamp(off.length() * (prevTwo / dist), min, max);
         camera.position.copy(controls.target).add(off.setLength(len));
       }
       prevTwo = dist; prevOne = null;
