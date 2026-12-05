@@ -21,6 +21,22 @@ Drag to rotate, scroll to zoom, click a neuron for details. Space = play, 1/2/3 
 ✋ Hands: pinch + move to rotate, pinch with both hands to zoom (webcam, runs locally).
 🎙 Voice (Chrome only): play, pause, two photon, electron, tissue, layer four, all layers, orientation, reset.
 
+## Virtual probe
+
+Press **P** (or the Probe button) to drop a probe into the recorded cortex. It opens on the spot with the most measured
+wiring; click anywhere to move it, and drag the slider to set the radius. For the neurons inside the sphere it reports:
+
+- how many there are, by layer, and their density (recorded cells per mm³)
+- measured connections and synapses between them. Every measured connection starts at one of the 148 proofread cells, so
+  a probe with no proofread cells inside shows none
+- mean pairwise Pearson correlation of their trial-averaged responses
+- shared orientation preference (circular mean on doubled angles, with agreement R from 0 to 1) and mean OSI
+- the mean response trace, the nearest cells (click one to select it), and a CSV of every cell inside with all 120 bins
+
+It is a readout of the dataset, not an electrical recording. Responses are scaled 0–1 per cell, so amplitudes are not
+compared across cells; correlation does not depend on that scaling. The numbers were checked against an independent
+numpy computation on the same files.
+
 ## Zoom into a synapse
 Click a proofread neuron (one with a full shape). Its info panel lists real synapses you can fly into.
 Each opens a 4 × 4 × 3.2 µm cube: 21 real electron-microscope sections (8 nm/pixel, 40 nm apart) and

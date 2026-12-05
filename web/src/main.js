@@ -16,6 +16,7 @@ import { createSynapseView } from './synapse.js';
 import { createMoleculeView } from './molecules.js';
 import { setupVR } from './vr.js';
 import { createRecorder } from './recorder.js';
+import { analyzeProbe, createProbeGraphics } from './probe.js';
 
 const $ = (id) => document.getElementById(id);
 const GCAMP = new THREE.Color(0.35, 1.0, 0.5);   // GCaMP emission ~510 nm
@@ -65,6 +66,8 @@ const S = {
 let statsBase = '', statsExtra = '';
 function updateStats(extra) { if (extra !== undefined) statsExtra = extra; $('stats').textContent = statsBase + (synIndex.length ? ` · ${synIndex.length} synapses to zoom into` : '') + statsExtra; }
 let ready = false, N, NN, BINS, act, edges, nE, somas, edgeLines, emPlane, pulses;
+// virtual probe state (declared early: the frame loop reads it)
+const P = { placing: false, center: null, r: 60, res: null, set: new Set(), g: null };
 const meshes = []; // { i, mesh, matFluor, matSolid }
 const outDeg = [], inDeg = [];
 
@@ -255,6 +258,7 @@ function colourFrame(dt) {
   for (let i = 0; i < NN; i++) {
     baseColor(i, _c).multiplyScalar(intensity(i));
     if (hasSel && i !== S.selected && !selPartners.has(i)) _c.multiplyScalar(0.18);
+    else if (!hasSel && P.res && !P.set.has(i)) _c.multiplyScalar(0.15);
     if (i === S.selected) _c.setRGB(2.2, 2.2, 2.2);
     somas.setColorAt(i, _c);
   }
@@ -279,26 +283,26 @@ function colourFrame(dt) {
   edgeLines.geometry.attributes.color.needsUpdate = true;
 
   // pulses (illustrative): spawn on active presynaptic cells, travel to the postsynaptic cell in ~0.7 s
-  const P = pulses, pos = P.pts.geometry.attributes.position.array, pc = P.pts.geometry.attributes.color.array;
+  const Q = pulses, pos = Q.pts.geometry.attributes.position.array, pc = Q.pts.geometry.attributes.color.array;
   if (S.playing && S.show.activity && S.show.edges) {
     for (let k = 0; k < nE; k++) {
       const pre = edges[3 * k];
       if (!visible(pre) || !visible(edges[3 * k + 1])) continue;
-      if (Math.random() < dt * 3.0 * a(pre, S.t) ** 4) { const j = P.next; P.next = (P.next + 1) % P.MAX; P.edge[j] = k; P.age[j] = 0; }
+      if (Math.random() < dt * 3.0 * a(pre, S.t) ** 4) { const j = Q.next; Q.next = (Q.next + 1) % Q.MAX; Q.edge[j] = k; Q.age[j] = 0; }
     }
   }
-  for (let j = 0; j < P.MAX; j++) {
-    const k = P.edge[j];
+  for (let j = 0; j < Q.MAX; j++) {
+    const k = Q.edge[j];
     if (k < 0) { pc[3 * j] = pc[3 * j + 1] = pc[3 * j + 2] = 0; continue; }
-    P.age[j] += dt / 0.7;
-    if (P.age[j] >= 1) { P.edge[j] = -1; continue; }
-    const A = N[edges[3 * k]].p, B = N[edges[3 * k + 1]].p, u = P.age[j];
+    Q.age[j] += dt / 0.7;
+    if (Q.age[j] >= 1) { Q.edge[j] = -1; continue; }
+    const A = N[edges[3 * k]].p, B = N[edges[3 * k + 1]].p, u = Q.age[j];
     for (let d = 0; d < 3; d++) pos[3 * j + d] = A[d] + (B[d] - A[d]) * u;
     const fade = Math.sin(Math.PI * u);
     baseColor(edges[3 * k], _c).multiplyScalar(1.4 * fade);
     pc[3 * j] = _c.r; pc[3 * j + 1] = _c.g; pc[3 * j + 2] = _c.b;
   }
-  P.pts.geometry.attributes.position.needsUpdate = true; P.pts.geometry.attributes.color.needsUpdate = true;
+  Q.pts.geometry.attributes.position.needsUpdate = true; Q.pts.geometry.attributes.color.needsUpdate = true;
 }
 
 function refreshVisibility() {
@@ -327,6 +331,19 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   ray.setFromCamera(ndc, camera);
   const targets = [somas, ...meshes.filter((m) => m.mesh.visible).map((m) => m.mesh)];
   const hit = ray.intersectObjects(targets, false).find((h) => h.object !== somas || visible(h.instanceId));
+  if (P.placing) { // drop the probe where you clicked: on the cell you hit, or where the ray crosses the plane through the view centre
+    if (hit) { placeProbe(root.worldToLocal(hit.point.clone()).toArray()); return; }
+    // missed every cell: slide along the click ray and drop it where the most recorded cells fall inside the probe
+    const o = root.worldToLocal(ray.ray.origin.clone()), q = root.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction)), d = q.sub(o).normalize();
+    let best = null, bestN = 0;
+    for (let t = 0; t < 6000; t += 25) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; let n = 0;
+      for (let i = 0; i < NN; i++) { const p = N[i].p; if ((p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 <= P.r * P.r) n++; }
+      if (n > bestN) { bestN = n; best = [x, y, z]; }
+    }
+    if (best) placeProbe(best); else toast('No recorded cells along that line. Click on the tissue.', 2500);
+    return;
+  }
   select(hit ? (hit.object === somas ? hit.instanceId : hit.object.userData.i) : -1);
 });
 function select(i) {
@@ -409,7 +426,8 @@ addEventListener('keydown', (e) => {
   if (e.key === '1') applyMode('fluor'); if (e.key === '2') applyMode('em'); if (e.key === '3') applyMode('tissue');
   if (mol.st.active) { if (e.key === 'Escape') closeMolecules(); if (e.code === 'Space') { e.preventDefault(); $('release').click(); } return; }
   if (syn.st.active) { if (e.key === 'Escape') closeSynapse(); if (e.key === '[') stepSection(-1); if (e.key === ']') stepSection(1); return; }
-  if (e.key === 'Escape') select(-1);
+  if (e.key === 'p') $('probeBtn').click();
+  if (e.key === 'Escape') { if (S.selected >= 0) select(-1); else if (P.placing || P.center) closeProbe(); }
 });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); syn.resize(); mol.resize();
@@ -424,7 +442,7 @@ function frame() {
   if (ready) {
     if (S.playing) { S.t = (S.t + dt * S.speed) % BINS; $('scrub').value = S.t; }
     $('t').textContent = `bin ${Math.floor(S.t) + 1} / ${BINS}`;
-    const _t0 = performance.now(); colourFrame(dt); drawSpark(); PERF.colour += performance.now() - _t0;
+    const _t0 = performance.now(); colourFrame(dt); drawSpark(); if (P.res) drawProbeChart(); PERF.colour += performance.now() - _t0;
   }
   if (fly) stepFly(dt);
   const xr = renderer.xr.isPresenting;
@@ -459,8 +477,74 @@ function updateMolHud() {
   $('capClock').textContent = ms == null ? '' : `${ms.toFixed(2)} ms after the spike (real time)`;
   if (mol.st.fusion) $('molStatus').textContent = `${mol.boundCount()} of 16 receptors have glutamate bound`;
 }
-window.__lab = { rec, get controls() { return controls; }, get camera() { return camera; }, S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
+window.__lab = { get P() { return P; }, placeProbe: (c) => placeProbe(c), analyzeProbe, rec, get controls() { return controls; }, get camera() { return camera; }, S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
 
+
+// ---------- virtual probe ----------
+function probeOn(on) {
+  P.placing = on; $('probeBtn').classList.toggle('on', on); document.body.classList.toggle('probing', on);
+  if (on) { $('probePanel').classList.remove('hidden'); document.body.classList.add('probe'); if (!P.center && ready) { if (P.r < 100) { P.r = 100; $('probeR').value = 100; $('probeRL').textContent = '100 µm'; } placeProbe(bestSpot()); toast('Placed where the measured wiring is densest. Click anywhere to move it.', 3500); } }
+}
+function closeProbe() { probeOn(false); P.center = null; P.res = null; P.set.clear(); P.g?.hide(); $('probePanel').classList.add('hidden'); document.body.classList.remove('probe'); }
+const topY = () => { let m = Infinity; for (const n of N) m = Math.min(m, n.p[1]); return m - 40; };
+// start the probe on the proofread cell whose surroundings hold the most measured connections (cached)
+let _best = null;
+function bestSpot() {
+  if (_best) return _best;
+  let top = -1; const r2 = 100 * 100, inside = new Uint8Array(NN);
+  for (let c = 0; c < NN; c++) {
+    if (!N[c].mesh) continue; const q = N[c].p;
+    for (let i = 0; i < NN; i++) { const p = N[i].p; inside[i] = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= r2 ? 1 : 0; }
+    let n = 0; for (let k = 0; k < nE; k++) n += inside[edges[3 * k]] & inside[edges[3 * k + 1]];
+    if (n > top) { top = n; _best = q.slice(); }
+  }
+  return _best || [0, 0, 0];
+}
+function placeProbe(c) { P.center = c; updateProbe(); }
+function updateProbe() {
+  if (!P.center || !ready) return;
+  P.g ||= createProbeGraphics(root);
+  P.res = analyzeProbe({ N, act, BINS, edges, nE }, P.center, P.r);
+  P.set = new Set(P.res.inside.map((c) => c.i));
+  P.g.set(P.center, P.r, P.topY ??= topY());
+  const R = P.res, f = (v, d = 2) => (isFinite(v) ? v.toFixed(d) : '–');
+  $('probeWhere').textContent = `At x ${Math.round(P.center[0])}, z ${Math.round(P.center[2])} µm · ${Math.round(P.center[1] - P.topY - 40)} µm below the shallowest recorded cell`;
+  const layers = Object.entries(R.byLayer).sort().map(([k, v]) => `${k} ${v}`).join(' · ') || '–';
+  const rows = [
+    ['Neurons inside', `${R.n} (${layers})`],
+    ['Density', R.n ? `${Math.round(R.density).toLocaleString()} recorded cells / mm³` : '–'],
+    ['Connections', R.n > 1 ? `${R.conns} measured between them (${R.synapses} synapses)` : '–'],
+    ['Proofread', `${R.inside.filter(({ i }) => N[i].mesh).length} of them are proofread. Measured connections always start at a proofread cell, so few proofread cells means few connections`],
+    ['Correlation', R.corrCells > 1 ? `${f(R.corr)} mean pairwise (${R.corrCells} cells)` : '–'],
+    ['Orientation', R.ori ? `~${Math.round(R.ori.mean)}° shared preference, agreement ${f(R.ori.R)} (0 = none, 1 = all alike)` : '–'],
+    ['Selectivity', R.n ? `mean OSI ${f(R.osi)}` : '–'],
+  ];
+  $('probeStats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('probeCells').innerHTML = R.inside.slice(0, 60).map(({ i, d }) => `<button data-i="${i}">Neuron ${N[i].id} · ${N[i].layer || '–'} · ${Math.round(d)} µm away${N[i].ori != null ? ` · prefers ${Math.round(N[i].ori)}°` : ''}</button>`).join('')
+    + (R.n > 60 ? `<p class="note">and ${R.n - 60} more (all in the CSV)</p>` : '');
+  $('probeChartNote').textContent = R.n ? `Thin lines: the ${Math.min(R.n, 12)} nearest cells. Thick: mean of all ${R.n}. White bar: playback position.` : 'No recorded neurons inside. Make the radius bigger or move the probe.';
+}
+function drawProbeChart() {
+  const c = $('probeChart'), x = c.getContext('2d'), W = c.width, H = c.height, R = P.res;
+  x.clearRect(0, 0, W, H); if (!R.n) return;
+  const line = (get, col, w) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); for (let b = 0; b < BINS; b++) { const px = (b / (BINS - 1)) * W, py = H - 8 - get(b) * (H - 16); b ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); };
+  R.inside.slice(0, 12).forEach(({ i }) => line((b) => act[i * BINS + b] / 255, 'rgba(255,176,77,.28)', 1.5));
+  let mx = 0; for (const v of R.mean) mx = Math.max(mx, v);
+  line((b) => R.mean[b] / (mx || 1), '#ffd28a', 3.2);
+  x.fillStyle = 'rgba(255,255,255,.85)'; x.fillRect((S.t / (BINS - 1)) * W, 0, 2, H);
+}
+$('probeBtn').onclick = () => probeOn(!P.placing);
+$('probeClose').onclick = closeProbe;
+$('probeR').oninput = (e) => { P.r = +e.target.value; $('probeRL').textContent = `${P.r} µm`; updateProbe(); };
+$('probeCells').onclick = (e) => { const b = e.target.closest('button'); if (b) select(+b.dataset.i); };
+$('probeCsv').onclick = () => {
+  if (!P.res?.n) return toast('No neurons inside the probe.');
+  const head = ['neuron_id', 'layer', 'area', 'distance_um', 'x_um', 'y_depth_um', 'z_um', 'pref_orientation_deg', 'osi', 'digital_twin_fit', ...Array.from({ length: BINS }, (_, b) => `resp_bin${b + 1}`)];
+  const q = (v) => (v == null ? '' : typeof v === 'number' ? +v.toPrecision(6) : String(v).replace(/,/g, ' '));
+  const rows = [head, ...P.res.inside.map(({ i, d }) => { const n = N[i]; return [n.id, n.layer, n.area, d, ...n.p, n.ori, n.osi, n.fit, ...Array.from({ length: BINS }, (_, b) => act[i * BINS + b] / 255)]; })];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map(q).join(',')).join('\n') + '\n'], { type: 'text/csv' }));
+  a.download = `probe_x${Math.round(P.center[0])}_y${Math.round(P.center[1])}_z${Math.round(P.center[2])}_r${P.r}.csv`; document.body.append(a); a.click(); setTimeout(() => a.remove(), 500);
+};
 
 // ---------- synapses: markers, per-cell synapse clouds, and the zoom-in view ----------
 const syn = createSynapseView(renderer);
