@@ -114,18 +114,29 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   Export: measurements CSV (one row per measurement per channel) and line-profile CSV. Checked against numpy on the
   synthetic test image: identical counts, volumes, means, SDs, sums and profile values.
 - Reconstruct (segment into 3D objects): pick a channel, smooth (Gaussian, σ in µm), threshold (Otsu, or drag with a
-  magenta preview on the slices), optionally split touching objects (distance-transform watershed; the typical size is
-  estimated from the image when left blank), then filter by minimum volume and image edge. Each object gets a smoothed
-  3D surface you can click, a row in a sortable table (volume, equivalent diameter, surface area, sphericity, nearest
-  neighbour, per-channel mean / sum / max) and a coloured outline on the slices. Export the table as CSV (with every
-  setting used) and the surfaces as OBJ in µm. Runs in a Web Worker, all on your machine. Checked on a synthetic stack
-  with known answers (`scripts/make_test_tiff.py`: 30 nuclei plus 3 touching pairs, anisotropic voxels): 36 of 36 found,
-  centres within 0.64 µm (median 0.02), median volume error 0% (touching pairs -17% to +24%, where the true boundary is
-  a flat cut), threshold mask identical to scipy. Volumes and intensities come from the voxels; surface area and
-  sphericity come from the smoothed surface and are estimates. Classical methods only: crowded or unevenly lit tissue
-  will need a learned model (planned).
+  magenta preview on the slices), fill holes in each slice, optionally split touching objects (watershed on the distance
+  map from h-maxima seeds: a peak becomes its own object only if it rises 0.15 × the typical size above the saddle to a
+  higher one; the typical size is estimated from the image when left blank), then filter by minimum volume and image
+  edge. Each object gets a smoothed 3D surface you can click, a row in a sortable table (volume, equivalent diameter,
+  surface area, sphericity, nearest neighbour, per-channel mean / sum / max) and a coloured outline on the slices.
+  Export the table as CSV (with every setting used) and the surfaces as OBJ in µm. Runs in a Web Worker, on your machine.
+  Volumes and intensities come from the voxels; surface area and sphericity come from the smoothed surface (estimates).
 
-  ![Reconstructed nuclei](media/viewer-reconstruct.png)
+  Tested with default settings (nothing tuned per dataset; `scripts/seg_harness.mjs` runs the same worker under Node,
+  `scripts/score_seg.py` scores it; a match is IoU ≥ 0.5):
+
+  | Data | Truth | Found | Matched | F1 | Mean IoU |
+  |---|---|---|---|---|---|
+  | Mouse skull nuclei, real light-sheet (EmbedSeg Mouse-Skull-Nuclei-CBG, test X2_right), expert labels | 38 | 37 | 32 | 0.85 | 0.82 |
+  | same, scikit-image reference (Otsu, fill holes, h-maxima watershed), best of 12 settings | 38 | 39 | 32 | 0.83 | 0.81 |
+  | Synthetic nuclei (`scripts/make_test_tiff.py`) | 36 | 35 | 35 | 0.99 | 0.98 |
+  | HeLa nuclei, real confocal (scikit-image `cells3d`, ch. 2), no labels | – | 23 | visual check: nuclei and a mitotic cell separated; dim top slices give fragments | | |
+
+  The one synthetic miss is two nuclei whose centres are 5.1 µm apart with 5 µm radii (half fused). Classical methods
+  only: dim or unevenly lit regions (one global threshold) and crowded tissue need a learned model (planned). Files
+  without a z step (cells3d) need it entered under the dataset info.
+
+  ![Reconstructed HeLa nuclei (cells3d)](media/viewer-reconstruct.png)
 - Not yet: annotation with notes, saving/loading sessions, HCS plates, labels (see `docs/pro-plan.md`).
 
 ## VR

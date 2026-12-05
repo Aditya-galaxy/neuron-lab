@@ -129,11 +129,12 @@ function buildInfo() {
   $('dsInfo').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   // voxel size override: files without a pixel size (or with a wrong one) make every measurement and the 3D shape wrong
   const v0 = levelGeometry(img, 0).voxel.slice().reverse(), box = $('voxEdit');
-  box.classList.toggle('warn', !known);
-  box.innerHTML = `<summary>${known ? 'Correct the voxel size' : '⚠ No voxel size in this file: set it (µm)'}</summary>
+  const zWarn = known && img.zUnknown && !img.voxelSetByUser;
+  box.classList.toggle('warn', !known || zWarn);
+  box.innerHTML = `<summary>${!known ? '⚠ No voxel size in this file: set it (µm)' : zWarn ? '⚠ No z step in this file (assumed equal to x): check it' : 'Correct the voxel size'}</summary>
     <div class="row">${['x', 'y', 'z'].map((k, i) => `<label>${k} <input type="number" min="0" step="any" id="vox_${k}" value="${known ? +v0[i].toPrecision(4) : ''}" placeholder="µm"></label>`).join('')}
     <button id="voxApply">Apply</button></div><p class="dim">Pixel size in x and y, and the step between slices in z, in micrometres. Find them in the microscope's acquisition settings.</p>`;
-  if (!known) box.open = true;
+  if (!known || zWarn) box.open = true;
   $('voxApply').onclick = () => {
     const want = ['z', 'y', 'x'].map((k) => +$(`vox_${k}`).value);
     if (want.some((w) => !(w > 0))) { toast('Enter all three sizes in µm'); return; }

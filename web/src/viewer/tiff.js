@@ -19,7 +19,7 @@ export async function openTiff(src, onBytes = () => {}) {
   const first = await tiff.getImage(0), fd = first.fileDirectory;
   const W = first.getWidth(), H = first.getHeight(), spp = first.getSamplesPerPixel();
   const desc = String(fd.ImageDescription || '');
-  let Z = n, C = 1, T = 1, order = 'XYZCT', vx = null, vy = null, vz = null, chMeta = [], format = 'TIFF', samplesAsChannels = false;
+  let Z = n, C = 1, T = 1, order = 'XYZCT', vx = null, vy = null, vz = null, chMeta = [], format = 'TIFF', samplesAsChannels = false, zUnknown = false;
 
   if (/<OME[\s>]/.test(desc)) { // OME-TIFF: dimensions, order, physical sizes and channel names from the OME-XML
     format = 'OME-TIFF';
@@ -43,12 +43,17 @@ export async function openTiff(src, onBytes = () => {}) {
     const f = kv.unit != null ? UNIT_UM[kv.unit] ?? UNIT_UM[kv.unit.toLowerCase()] ?? null : null;
     const rx = rat(fd.XResolution), ry = rat(fd.YResolution);
     if (f != null) { if (rx > 0) vx = f / rx; if (ry > 0) vy = f / ry; if (+kv.spacing > 0) vz = f * +kv.spacing; }
+    else { // no unit= line: fall back to the TIFF resolution tags (cm or inch); z spacing stays unknown
+      const ru = fd.ResolutionUnit ?? 1, per = ru === 3 ? 1e4 : ru === 2 ? 25400 : null;
+      if (per && rx > 0 && rx !== 72 && rx !== 96) { vx = per / rx; vy = ry > 0 ? per / ry : vx; zUnknown = true; }
+    }
     if (C * Z * T > n) throw new Error(`This ImageJ file says it holds ${C * Z * T} images but contains ${n} pages. Very large ImageJ files (over 4 GB) store images outside the TIFF structure; save it as OME-TIFF or OME-Zarr instead.`);
   } else { // plain TIFF: pages are z; RGB samples are channels
     const ru = fd.ResolutionUnit ?? 2, rx = rat(fd.XResolution), ry = rat(fd.YResolution), per = ru === 3 ? 1e4 : ru === 2 ? 25400 : null;
     if (per && rx > 0 && rx !== 72 && rx !== 96) { vx = per / rx; vy = ry > 0 ? per / ry : vx; } // 72/96 dpi are screen defaults, not a pixel size
   }
   if (spp > 1 && C === 1) { C = spp; samplesAsChannels = true; }
+  if (vx != null && vz == null && Z > 1) zUnknown = true; // x/y known, z step not given: assume cubic voxels but say so
   const unitKnown = vx != null;
   vx ??= 1; vy ??= vx; vz ??= unitKnown ? vx : 1;
 
@@ -98,6 +103,6 @@ export async function openTiff(src, onBytes = () => {}) {
   return {
     name, version: null, format: `${format}${(tiff.bigTiff ? ' (BigTIFF)' : '')}`,
     axes: [{ name: 't' }, { name: 'c' }, { name: 'z', unit: 'micrometer' }, { name: 'y', unit: 'micrometer' }, { name: 'x', unit: 'micrometer' }],
-    idx: { t: 0, c: 1, z: 2, y: 3, x: 4 }, levels, nC: C, nT: T, channels, unitKnown, umPerUnit: { x: 1, y: 1, z: 1 }, loadChannel,
+    idx: { t: 0, c: 1, z: 2, y: 3, x: 4 }, levels, nC: C, nT: T, channels, unitKnown, zUnknown, umPerUnit: { x: 1, y: 1, z: 1 }, loadChannel,
   };
 }

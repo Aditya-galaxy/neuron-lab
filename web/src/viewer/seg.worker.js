@@ -72,6 +72,18 @@ function edt(mask, [Z, Y, X], voxel) {
   return d;
 }
 
+// fill holes in each XY slice: background not connected to the slice border becomes object (textured nuclei, hollow rims)
+function fillHolesXY(mask, [Z, Y, X]) {
+  const A = Y * X, seen = new Uint8Array(A), st = new Int32Array(A);
+  for (let z = 0; z < Z; z++) {
+    const o = z * A; seen.fill(0); let sp = 0;
+    const add = (k) => { if (!seen[k] && !mask[o + k]) { seen[k] = 1; st[sp++] = k; } };
+    for (let x = 0; x < X; x++) { add(x); add((Y - 1) * X + x); } for (let y = 0; y < Y; y++) { add(y * X); add(y * X + X - 1); }
+    while (sp) { const k = st[--sp], x = k % X, y = (k / X) | 0; if (x) add(k - 1); if (x < X - 1) add(k + 1); if (y) add(k - X); if (y < Y - 1) add(k + X); }
+    for (let k = 0; k < A; k++) if (!seen[k]) mask[o + k] = 1;
+  }
+}
+
 // 6-connected components of mask voxels not yet labelled; labels continue from `next`
 function components(mask, lab, [Z, Y, X], next) {
   const n = mask.length, par = new Int32Array(n).fill(-1);
@@ -93,44 +105,50 @@ function run(m) {
   progress('Thresholding…');
   const mask = new Uint8Array(n); let fg = 0; for (let i = 0; i < n; i++) if (sm[i] > thr) { mask[i] = 1; fg++; }
   if (fg > 0.6 * n) throw new Error(`${Math.round((100 * fg) / n)}% of the image is above the threshold. Raise it, or check that the objects are bright on a dark background.`);
+  if (m.fillHoles !== false) { progress('Filling holes…'); fillHolesXY(mask, shape); fg = 0; for (let i = 0; i < n; i++) fg += mask[i]; }
   let lab = new Int32Array(n), seeds = 0;
   if (split) {
     progress('Distance transform…');
     const d = edt(mask, shape, voxel);
-    if (!(diameter > 0)) { // estimate the typical size: twice the median of each blob's deepest point (its inscribed radius)
+    if (!(diameter > 0)) { // typical size: twice the deepest point (inscribed radius) of each blob, median weighted by blob volume
       progress('Estimating object size…');
-      const tmp = new Int32Array(n), nc = components(mask, tmp, shape, 1) - 1, deep = new Float32Array(nc + 1);
-      for (let i = 0; i < n; i++) if (tmp[i] && d[i] > deep[tmp[i]]) deep[tmp[i]] = d[i];
-      const r = Array.from(deep.subarray(1)).filter((v) => v > 0).sort((a, b) => a - b);
-      diameter = r.length ? 2 * r[r.length >> 1] : 1; m.autoDiam = diameter;
+      const tmp = new Int32Array(n), nc = components(mask, tmp, shape, 1) - 1, deep = new Float32Array(nc + 1), vol = new Float64Array(nc + 1);
+      for (let i = 0; i < n; i++) { const c = tmp[i]; if (c) { vol[c]++; if (d[i] > deep[c]) deep[c] = d[i]; } }
+      const r = []; for (let c = 1; c <= nc; c++) if (deep[c] > 0) r.push([deep[c], vol[c]]);
+      r.sort((a, b) => a[0] - b[0]); const tot = r.reduce((a, b) => a + b[1], 0); let acc = 0, med = 1;
+      for (const [v, w] of r) { acc += w; if (acc >= tot / 2) { med = v; break; } }
+      diameter = 2 * med; m.autoDiam = diameter;
     }
     if (minVol == null) minVol = (4 / 3) * Math.PI * (diameter / 6) ** 3;
-    const rmin = diameter * 0.25, sep = diameter * 0.5;
+    // centres = h-maxima of the distance map: a peak is its own object only if it rises at least h above the
+    // saddle joining it to a higher peak (persistence). Ridges in long objects and bumps on rough surfaces stay one.
     progress('Finding object centres…');
-    const cand = [];
-    for (let z = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) {
-      const i = (z * Y + y) * X + x, v = d[i]; if (v < rmin) continue;
-      let max = true;
-      for (let dz = -1; dz <= 1 && max; dz++) for (let dy = -1; dy <= 1 && max; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const zz = z + dz, yy = y + dy, xx = x + dx; if ((!dz && !dy && !dx) || zz < 0 || yy < 0 || xx < 0 || zz >= Z || yy >= Y || xx >= X) continue;
-        if (d[(zz * Y + yy) * X + xx] > v) { max = false; break; }
+    const h = m.h ?? 0.15 * diameter, kept = [];
+    let dmax = 0; for (let i = 0; i < n; i++) if (d[i] > dmax) dmax = d[i];
+    const NL = 8192, cntL = new Int32Array(NL + 1), lv = (v) => NL - 1 - Math.min(NL - 1, Math.floor((v / (dmax || 1)) * (NL - 1)));
+    for (let i = 0; i < n; i++) if (mask[i]) cntL[lv(d[i]) + 1]++;
+    for (let l = 0; l < NL; l++) cntL[l + 1] += cntL[l];
+    const order = new Int32Array(cntL[NL]); for (let i = 0; i < n; i++) if (mask[i]) order[cntL[lv(d[i])]++] = i; // deepest first
+    const par = new Int32Array(n).fill(-1), peak = new Int32Array(n);
+    const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    const pushSeed = (i) => { const x = i % X, y = ((i / X) | 0) % Y, z = (i / (X * Y)) | 0; kept.push([d[i], z, y, x]); };
+    for (const i of order) {
+      par[i] = i; peak[i] = i;
+      const x = i % X, y = ((i / X) | 0) % Y, z = (i / (X * Y)) | 0;
+      const nb = [x > 0 ? i - 1 : -1, x < X - 1 ? i + 1 : -1, y > 0 ? i - X : -1, y < Y - 1 ? i + X : -1, z > 0 ? i - X * Y : -1, z < Z - 1 ? i + X * Y : -1];
+      for (const j of nb) {
+        if (j < 0 || par[j] < 0) continue;
+        let a = find(i), b = find(j); if (a === b) continue;
+        if (d[peak[a]] < d[peak[b]]) [a, b] = [b, a]; // a = higher peak, b = lower
+        if (d[peak[b]] - d[i] >= h) pushSeed(peak[b]); // b was a real object: keep its centre
+        par[b] = a;
       }
-      if (max) cand.push([v, z, y, x]);
     }
-    cand.sort((a, b) => b[0] - a[0]);
-    const kept = [], cell = sep, grid = new Map(), key = (a, b, c) => `${a},${b},${c}`;
-    for (const c of cand) { // a centre is kept unless a stronger one lies within half a typical diameter
-      const P = [c[1] * voxel[0], c[2] * voxel[1], c[3] * voxel[2]], g = P.map((v) => Math.floor(v / cell));
-      let near = false;
-      for (let a = -1; a <= 1 && !near; a++) for (let b = -1; b <= 1 && !near; b++) for (let e = -1; e <= 1 && !near; e++)
-        for (const q of grid.get(key(g[0] + a, g[1] + b, g[2] + e)) || []) if ((q[0] - P[0]) ** 2 + (q[1] - P[1]) ** 2 + (q[2] - P[2]) ** 2 < sep * sep) { near = true; break; }
-      if (near) continue;
-      kept.push(c); const k = key(...g); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(P);
-    }
+    for (let i = 0; i < n; i++) if (par[i] === i) pushSeed(peak[i]); // highest peak of every blob
     seeds = kept.length;
     progress(`Splitting around ${seeds} centres…`);
     // watershed: grow every centre outward through the mask, deepest (most interior) voxels first
-    const L = 2048; let dmax = 0; for (let i = 0; i < n; i++) if (d[i] > dmax) dmax = d[i];
+    const L = 2048;
     const buckets = Array.from({ length: L }, () => []), lev = (v) => Math.min(L - 1, Math.floor((v / (dmax || 1)) * (L - 1)));
     kept.forEach((c, k) => { const i = (c[1] * Y + c[2]) * X + c[3]; lab[i] = k + 1; buckets[lev(c[0])].push(i); });
     for (let l = L - 1; l >= 0; l--) {
