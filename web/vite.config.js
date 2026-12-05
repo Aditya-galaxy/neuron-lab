@@ -15,4 +15,4 @@ const devSave = {
     });
   },
 };
-export default defineConfig({ plugins: [devSave] });
+export default defineConfig({ plugins: [devSave], build: { rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), viewer: path.resolve(__dirname, 'viewer.html') } } } });

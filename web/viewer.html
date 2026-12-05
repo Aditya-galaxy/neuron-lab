@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neuron Lab Viewer — open OME-Zarr in 3D and VR, in the browser</title>
+  <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="/src/viewer/viewer.css" />
+</head>
+<body class="viewer">
+  <div id="stage"></div>
+
+  <header id="vtop">
+    <div class="brand">
+      <span class="dot"></span>
+      <div><h1>Neuron Lab Viewer</h1><p>OME-Zarr in 3D and VR · runs in your browser · local data is never uploaded</p></div>
+    </div>
+    <form id="openForm" class="openbar">
+      <input id="urlIn" type="url" placeholder="Paste an OME-Zarr URL (…/image.zarr, or .ozx)" spellcheck="false" />
+      <button type="submit">Open</button>
+      <button type="button" id="folderBtn" title="Open a .zarr folder from this computer (read in place, nothing is uploaded)">Folder…</button>
+      <button type="button" id="ozxBtn" title="Open a zipped OME-Zarr (.ozx) from this computer">.ozx…</button>
+      <select id="samples" aria-label="Sample datasets"><option value="">Samples…</option></select>
+      <input id="folderIn" type="file" webkitdirectory multiple hidden />
+      <input id="ozxIn" type="file" accept=".ozx,.zip" hidden />
+    </form>
+    <a class="tourLink" href="/">← Cortex tour</a>
+  </header>
+
+  <aside id="vleft" class="panel hidden">
+    <h2 id="dsName">Dataset</h2>
+    <dl id="dsInfo"></dl>
+    <label class="row">Resolution <select id="levelSel"></select></label>
+    <label class="row hidden" id="timeRow">Time <input type="range" id="timeSl" min="0" value="0" /> <span id="timeLab"></span></label>
+
+    <h3>Channels</h3>
+    <div id="chanList"></div>
+
+    <h3>Render</h3>
+    <div class="seg" id="modeSeg"><button data-m="0" class="on" title="Maximum-intensity projection: brightest value along each ray">MIP</button><button data-m="1" title="Translucent volume: dense structures hide what is behind them">Volume</button></div>
+    <label class="row">Gamma <input type="range" id="gammaSl" min="0.3" max="2.5" step="0.05" value="1" /></label>
+    <label class="row" id="densRow">Density <input type="range" id="densSl" min="0.1" max="8" step="0.1" value="1.5" /></label>
+    <label class="row">Brightness <input type="range" id="brightSl" min="0.3" max="3" step="0.05" value="1" /></label>
+    <label class="row">Quality <input type="range" id="qualSl" min="0.25" max="2" step="0.25" value="1" /></label>
+
+    <h3>Crop</h3>
+    <div id="cropRows"></div>
+    <label class="chk"><input type="checkbox" id="crossChk" checked /> Show crosshair in 3D</label>
+  </aside>
+
+  <aside id="vright" class="panel hidden">
+    <div id="slices"></div>
+    <div id="readout"><span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span></div>
+  </aside>
+
+  <div id="hello" class="panel">
+    <h2>Open your own 3D microscopy</h2>
+    <p>Load an OME-Zarr image (NGFF v0.4 or v0.5) from a URL or from a folder on this computer. Local files are read in place by your browser and are never uploaded.</p>
+    <ul>
+      <li><b>3D</b> maximum-intensity or translucent volume rendering, up to 4 channels, true voxel size</li>
+      <li><b>Slices</b> XY, YZ and XZ through a crosshair, with raw values under the cursor</li>
+      <li><b>VR</b> on a headset (Quest browser, Vision Pro, or a PC headset)</li>
+    </ul>
+    <p class="dim">Try a sample from the menu above, or drop a .zarr folder anywhere on this page.</p>
+  </div>
+
+  <div id="vstatus" class="hidden"><div class="spinner"></div><span id="vstatusText"></span></div>
+  <div id="dropHint" class="hidden">Drop the .zarr folder to open it</div>
+  <div id="toast" class="hidden"></div>
+  <script type="module" src="/src/viewer/viewer.js"></script>
+</body>
+</html>

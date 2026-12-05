@@ -9,8 +9,10 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.14",
+    "@zarrita/storage": "^0.2.1",
     "three": "^0.170.0",
-    "three-mesh-bvh": "^0.8.3"
+    "three-mesh-bvh": "^0.8.3",
+    "zarrita": "^0.7.7"
   },
   "devDependencies": {
     "vite": "^6.0.0"
