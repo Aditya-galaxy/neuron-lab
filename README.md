@@ -49,6 +49,17 @@ bound AMPA receptors light up and let Na⁺ through → unbinding, and a fresh v
   slower still. Water and most other proteins (synaptotagmin, complexin, transporters…) are not shown.
 - Why not real vesicles: at 8 nm/pixel the vesicles in this scan are too faint to detect reliably, so none are claimed.
 
+## Viewer: open your own OME-Zarr
+`/viewer.html` (linked from the tour) opens OME-Zarr images (NGFF v0.4 / zarr v2 and v0.5 / zarr v3, including sharded
+arrays) from a URL, a local `.zarr` folder (button or drag and drop; read in place, nothing is uploaded), or a zipped `.ozx`.
+- 3D: maximum-intensity projection or translucent volume, up to 4 channels with colour, contrast, invert, gamma; crop per axis.
+- Slices: XY, YZ, XZ at true physical aspect through a crosshair; hover shows raw values and position in µm.
+- Resolution: picks the finest level that fits ~16.8 M voxels per channel, shows the coarsest level first as a preview.
+- Share: `viewer.html?url=…` reopens a URL dataset.
+- Tested on: marmoset neurons, layer 1 axons, carp CT (OME-Zarr Open SciVis, v0.5 sharded), HeLa FIB-SEM
+  (OpenOrganelle, v0.4 blosc), and a local 2-channel uint16 folder made by `scripts/make_test_omezarr.py`.
+- Not yet: probes/measurements, annotation and export, HCS plates, labels (see `docs/pro-plan.md`).
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the

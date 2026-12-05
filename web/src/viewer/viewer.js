@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const SAMPLES = [
   { name: 'Marmoset neurons · light microscopy', url: 'https://ome-zarr-scivis.s3.us-east-1.amazonaws.com/v0.5/96x2/marmoset_neurons.ome.zarr' },
   { name: 'Neocortical layer 1 axons · light microscopy', url: 'https://ome-zarr-scivis.s3.us-east-1.amazonaws.com/v0.5/96x2/neocortical_layer_1_axons.ome.zarr' },
-  { name: 'HeLa cell · FIB-SEM (OpenOrganelle)', url: 'https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.zarr/recon-1/em/fibsem-uint8', invert: true },
+  { name: 'HeLa cell · FIB-SEM (OpenOrganelle)', url: 'https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.zarr/recon-1/em/fibsem-uint8', invert: true, mode: 1 },
   { name: 'Carp · CT', url: 'https://ome-zarr-scivis.s3.us-east-1.amazonaws.com/v0.5/96x2/carp.ome.zarr' },
 ];
 const BUDGET = 256 ** 3, HARD_MAX = 640 ** 3;
@@ -52,6 +52,10 @@ async function openSource(src, opts = {}) {
     const img = await openImage(src, (b) => { bytes += b; if (id === S.loadId && S.statusBase) status(`${S.statusBase} · ${fmtMB(bytes)}`); });
     if (id !== S.loadId) return;
     S.img = img; S.t = 0; S.invert = !!opts.invert;
+    setMode(opts.mode ?? 0);
+    // forget everything about the previous dataset
+    S.slicesReady = false; S.prevShape = null; resetCrop();
+    $('readout').innerHTML = '<span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span>';
     S.chans = img.channels.map((c) => ({ ...c, on: c.visible, raw: null }));
     buildLevelSelect(); buildTime();
     const target = chooseLevel(img, BUDGET), coarse = img.levels.length - 1;
@@ -74,12 +78,14 @@ async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
     reset(); S.statusBase = `${preview ? 'Preview' : 'Loading'} ${geo.shape[2]}×${geo.shape[1]}×${geo.shape[0]} · channel ${k + 1}/${shown.length}`; status(S.statusBase);
     const raw = await loadChannel(img, L, c, S.t);
     if (id !== S.loadId) return;
-    const ch = S.chans[c], st = stats(raw), full = stats(raw, 0, 0.99995);
+    const ch = S.chans[c], st = stats(raw, 0.005, 0.999), full = stats(raw, 0, 0.99995);
     const isByte = raw instanceof Uint8Array;
     ch.raw = raw; ch.st = st;
     ch.norm = isByte ? [0, 255] : [full.lo, Math.max(full.hi, full.lo + 1e-6)];
     if (!ch.win || ch.level == null) { // first load: omero window if given, else robust percentiles
-      ch.win = ch.window ? [Math.max(ch.window[0], st.min), Math.min(ch.window[1], st.max)] : [st.lo, st.hi];
+      // robust percentiles; a metadata window is kept only if it isn't much narrower (narrow windows saturate MIP)
+      const auto = [st.lo, st.hi];
+      ch.win = ch.window && ch.window[1] - ch.window[0] >= 0.6 * (auto[1] - auto[0]) ? [Math.max(ch.window[0], st.min), Math.min(ch.window[1], st.max)] : auto;
       if (!(ch.win[1] > ch.win[0])) ch.win = [st.min, st.max];
       ch.invert = S.invert;
     }
@@ -93,13 +99,14 @@ async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
   S.umPerUnit = umPerUnit;
   vol.group.visible = true;
   const cross = S.slicesReady ? slices.cross.map((v, i) => Math.min(v, geo.shape[i] - 1)) : null;
-  const p = slices.setData({ chans: shown.map((c) => S.chans[c]), shape: geo.shape, voxel: geo.voxel, gamma: S.gamma });
+  prepChannels();
+  const p = slices.setData({ chans: sliceChans(), shape: geo.shape, voxel: geo.voxel });
   if (cross && S.prevShape) { const r = cross.map((v, i) => Math.round(((v + 0.5) / S.prevShape[i]) * geo.shape[i] - 0.5)); slices.setCross(r); vol.setCross(...r, geo.shape); }
   else vol.setCross(...p, geo.shape);
   S.prevShape = geo.shape; S.slicesReady = true;
   buildInfo(); buildChannels(); buildCrop(); applyAll();
   $('vleft').classList.remove('hidden'); $('vright').classList.remove('hidden');
-  status(preview ? 'Preview shown · loading full resolution…' : '');
+  S.statusBase = preview ? S.statusBase : ''; status(preview ? 'Preview shown · loading full resolution…' : '');
 }
 
 // ---------- UI ----------
@@ -109,9 +116,9 @@ function buildInfo() {
   const ext = geo.shape.map((n, i) => n * geo.voxel[i]);
   const rows = [
     ['Format', `OME-NGFF v${img.version}`],
-    ['Size', `${lv.shape.join(' × ')} (${img.axes.map((a) => a.name).join(', ')})`],
+    ['Full size', `${img.levels[0].shape.join(' × ')} (${img.axes.map((a) => a.name).join(', ')})`],
     ['Type', lv.dtype],
-    ['Voxel', `${geo.voxel.slice().reverse().map((v) => fmtUm(v, known)).join(' × ')} (x, y, z)`],
+    ['Voxel', `${geo.voxel.slice().reverse().map((v) => fmtUm(v, known)).join(' × ')} (x, y, z)${S.L ? ` · full res ${levelGeometry(img, 0).voxel.slice().reverse().map((v) => fmtUm(v, known)).join(' × ')}` : ''}`],
     ['Extent', `${ext.slice().reverse().map((v) => fmtUm(v, known)).join(' × ')}`],
     ['Shown', `level ${S.L} of ${img.levels.length - 1} · ${geo.shape.slice().reverse().join(' × ')} voxels`],
   ];
@@ -140,7 +147,7 @@ function buildChannels() {
     const { min, max } = ch.st, step = ch.raw instanceof Float32Array || ch.raw instanceof Float64Array ? (max - min) / 1000 || 0.001 : 1;
     const d = document.createElement('div'); d.className = 'chan';
     d.innerHTML = `<div class="chHead"><input type="checkbox" ${ch.on ? 'checked' : ''} class="on" title="Show"/><input type="color" value="${ch.color}" class="col" title="Colour"/>
-      <span class="chName">${ch.label}</span><button class="auto" title="Reset contrast to the 0.05–99.95% range">Auto</button></div>
+      <span class="chName">${ch.label}</span><button class="auto" title="Reset contrast to the 0.5–99.9% range">Auto</button></div>
       <div class="win"><input type="range" class="lo" min="${min}" max="${max}" step="${step}" value="${ch.win[0]}"/><input type="range" class="hi" min="${min}" max="${max}" step="${step}" value="${ch.win[1]}"/></div>
       <div class="winLab"><span class="loL"></span><label class="inv"><input type="checkbox" class="invC" ${ch.invert ? 'checked' : ''}/> invert</label><span class="hiL"></span></div>`;
     const q = (s) => d.querySelector(s), lab = () => { q('.loL').textContent = fmtVal(ch.win[0]); q('.hiL').textContent = fmtVal(ch.win[1]); };
@@ -155,21 +162,24 @@ function buildChannels() {
 }
 const fmtVal = (v) => (Number.isInteger(v) ? String(v) : Math.abs(v) >= 100 ? v.toFixed(1) : v.toPrecision(3));
 
-function applyAll() {
-  const shown = S.chans.slice(0, MAXC);
-  shown.forEach((ch, c) => {
+function prepChannels() { // colour + window in raw and in 8-bit texture units
+  S.chans.slice(0, MAXC).forEach((ch) => {
     if (!ch.raw) return;
-    const [a, b] = ch.norm, n = (v) => (v - a) / (b - a);
-    const w = ch.invert ? [n(ch.win[1]), n(ch.win[0])] : [n(ch.win[0]), n(ch.win[1])];
-    vol.setChannel(c, { on: ch.on, color: ch.color, win: w });
     const col = new THREE.Color(ch.color); ch.rgb = [col.r, col.g, col.b];
     ch.winRaw = ch.invert ? [ch.win[1], ch.win[0]] : ch.win;
+    const [a, b] = ch.norm; ch.winTex = ch.winRaw.map((v) => (v - a) / (b - a));
   });
-  slices.update({ chans: shown.filter((c) => c.raw).map((c) => ({ raw: c.raw, on: c.on, rgb: c.rgb, win: c.winRaw, gamma: S.gamma })) });
+}
+const sliceChans = () => S.chans.slice(0, MAXC).filter((c) => c.raw).map((c) => ({ raw: c.raw, on: c.on, rgb: c.rgb, win: c.winRaw, gamma: S.gamma }));
+function applyAll() {
+  prepChannels();
+  S.chans.slice(0, MAXC).forEach((ch, c) => { if (ch.raw) vol.setChannel(c, { on: ch.on, color: ch.color, win: ch.winTex }); });
+  slices.update({ chans: sliceChans() });
 }
 
 // render settings
-$('modeSeg').onclick = (e) => { const m = e.target.dataset.m; if (m == null) return; vol.uniforms.uMode.value = +m; [...$('modeSeg').children].forEach((b) => b.classList.toggle('on', b === e.target)); $('densRow').style.opacity = m === '1' ? 1 : 0.4; };
+function setMode(m) { vol.uniforms.uMode.value = +m; [...$('modeSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.m === String(m))); $('densRow').style.opacity = +m === 1 ? 1 : 0.4; }
+$('modeSeg').onclick = (e) => { if (e.target.dataset.m != null) setMode(e.target.dataset.m); };
 $('densRow').style.opacity = 0.4;
 $('gammaSl').oninput = (e) => { S.gamma = +e.target.value; vol.uniforms.uGamma.value = S.gamma; applyAll(); };
 $('densSl').oninput = (e) => (vol.uniforms.uDensity.value = +e.target.value);
@@ -179,6 +189,10 @@ vol.uniforms.uDensity.value = 1.5;
 $('crossChk').onchange = (e) => vol.showCross(e.target.checked);
 
 const crop = { min: [0, 0, 0], max: [1, 1, 1] }; // x, y, z
+function resetCrop() {
+  crop.min = [0, 0, 0]; crop.max = [1, 1, 1]; vol.setCrop(crop.min, crop.max);
+  $('cropRows').querySelectorAll('.cropRow').forEach((r) => { const [lo, hi] = r.querySelectorAll('input'); lo.value = 0; hi.value = 1; });
+}
 function buildCrop() {
   if ($('cropRows').childElementCount) return;
   ['x', 'y', 'z'].forEach((k, i) => {
@@ -203,7 +217,7 @@ function showReadout(p, vals) {
 
 // ---------- sources ----------
 SAMPLES.forEach((s, i) => $('samples').insertAdjacentHTML('beforeend', `<option value="${i}">${s.name}</option>`));
-$('samples').onchange = (e) => { const s = SAMPLES[+e.target.value]; e.target.value = ''; if (!s) return; $('urlIn').value = s.url; openSource(storeFromUrl(s.url), { url: s.url, invert: s.invert }); };
+$('samples').onchange = (e) => { const s = SAMPLES[+e.target.value]; e.target.value = ''; if (!s) return; $('urlIn').value = s.url; openSource(storeFromUrl(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
 $('openForm').onsubmit = (e) => { e.preventDefault(); const u = $('urlIn').value.trim(); if (u) openSource(storeFromUrl(u), { url: u }); };
 $('folderBtn').onclick = () => $('folderIn').click();
 $('ozxBtn').onclick = () => $('ozxIn').click();
@@ -234,5 +248,5 @@ addEventListener('drop', async (e) => {
 });
 
 const qs = new URLSearchParams(location.search).get('url');
-if (qs) { $('urlIn').value = qs; openSource(storeFromUrl(qs), { url: qs, invert: SAMPLES.find((s) => s.url === qs)?.invert }); }
+if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(storeFromUrl(qs), { url: qs, invert: smp?.invert, mode: smp?.mode }); } }
 window.__viewer = { S, vol, slices, camera, controls, openSource, storeFromUrl };

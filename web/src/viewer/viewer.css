@@ -14,11 +14,11 @@ body.viewer #vtop { position: fixed; top: 12px; left: 16px; right: 16px; display
 .chHead .auto { font: inherit; font-size: 11px; background: rgba(255,255,255,.07); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; cursor: pointer; }
 .win input { width: 100%; accent-color: var(--accent); margin: 2px 0; } .winLab { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); }
 .seg { display: flex; background: rgba(255,255,255,.05); border-radius: 7px; padding: 2px; } .seg button { flex: 1; font: inherit; font-size: 12px; background: none; border: 0; color: var(--dim); padding: 5px; border-radius: 5px; cursor: pointer; } .seg button.on { background: rgba(255,255,255,.12); color: var(--fg); }
-.cropRow { display: flex; gap: 6px; align-items: center; font-size: 12px; } .cropRow input { flex: 1; accent-color: var(--accent); }
+.cropRow { display: flex; gap: 6px; align-items: center; font-size: 12px; } .cropRow input { flex: 1; min-width: 0; accent-color: var(--accent); }
 .chk { display: flex; gap: 8px; font-size: 12.5px; margin-top: 8px; }
 #vright { top: 68px; right: 16px; width: 330px; padding: 10px; max-height: calc(100vh - 84px); overflow: auto; }
 #slices { display: flex; flex-direction: column; gap: 8px; } .slice { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
-.slice canvas { width: 100%; height: auto; display: block; image-rendering: pixelated; cursor: crosshair; max-height: 300px; object-fit: contain; }
+.slice canvas { width: 100%; height: auto; display: block; image-rendering: pixelated; cursor: crosshair; max-height: 240px; object-fit: contain; }
 .sliceLab { position: absolute; left: 6px; top: 4px; font-size: 10.5px; color: rgba(255,255,255,.7); text-shadow: 0 0 3px #000; pointer-events: none; }
 #readout { font-size: 12px; margin-top: 8px; line-height: 1.5; } #readout i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; } .dim { color: var(--dim); }
 #hello { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); padding: 18px 22px; font-size: 13.5px; line-height: 1.5; }
@@ -26,3 +26,4 @@ body.viewer #vtop { position: fixed; top: 12px; left: 16px; right: 16px; display
 #vstatus { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; font-size: 12.5px; }
 #vstatus .spinner { width: 16px; height: 16px; }
 #dropHint { position: fixed; inset: 20px; border: 2px dashed var(--accent); border-radius: 16px; display: grid; place-content: center; font-size: 18px; background: rgba(0,0,0,.5); pointer-events: none; z-index: 9; }
+#vleft .row input[type=range] { min-width: 0; } #vleft { overflow-x: hidden; }
