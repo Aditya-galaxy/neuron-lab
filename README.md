@@ -119,7 +119,10 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   higher one; the typical size is estimated from the image when left blank), then filter by minimum volume and image
   edge. Each object gets a smoothed 3D surface you can click, a row in a sortable table (volume, equivalent diameter,
   surface area, sphericity, nearest neighbour, per-channel mean / sum / max) and a coloured outline on the slices.
-  Export the table as CSV (with every setting used) and the surfaces as OBJ in µm. Runs in a Web Worker, on your machine.
+  Export the table as CSV (with every setting used), the surfaces as OBJ in µm, and the label image as an
+  ImageJ-calibrated TIFF (each voxel = its object's CSV id, 0 = background; 16-bit, or 32-bit above 65,535 objects) to
+  check or continue in Fiji, napari or MorphoLibJ. The label TIFF is checked voxel-for-voxel and for voxel size with
+  tifffile, and reopens in the viewer with its calibration. Runs in a Web Worker, on your machine.
   Volumes and intensities come from the voxels; surface area and sphericity come from the smoothed surface (estimates).
 
   Tested with default settings (nothing tuned per dataset; `scripts/seg_harness.mjs` runs the same worker under Node,

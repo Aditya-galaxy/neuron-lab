@@ -66,7 +66,7 @@
         <label class="chk"><input type="checkbox" id="segVol" checked /> Show the image</label>
         <div id="segDetail" class="small"></div>
         <div id="segTable"></div>
-        <div class="segBtns"><button id="segCsv" title="One row per object: position, volume, diameter, surface, intensity per channel, and the settings used">Objects CSV</button><button id="segObj" title="All surfaces in physical units, one object per group (opens in Blender, MeshLab, Fiji 3D Viewer)">Surfaces .obj</button><button id="segClear">Clear</button></div>
+        <div class="segBtns"><button id="segCsv" title="One row per object: position, volume, diameter, surface, intensity per channel, and the settings used">Objects CSV</button><button id="segLab" title="Label image: each voxel holds its object id (the id column of the CSV), 0 = background. ImageJ TIFF with voxel size; opens in Fiji, napari, MorphoLibJ">Labels .tif</button><button id="segObj" title="All surfaces in physical units, one object per group (opens in Blender, MeshLab, Fiji 3D Viewer)">Surfaces .obj</button><button id="segClear">Clear</button></div>
         <p id="segNote" class="dim small"></p>
       </div>
     </div>

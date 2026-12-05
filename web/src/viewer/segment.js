@@ -2,6 +2,7 @@
 // coloured 3D surface, list and measure them, export a CSV table and the surfaces (OBJ).
 import * as THREE from 'three';
 import { toCSV, download } from './measure.js';
+import { labelTiff } from './labeltiff.js';
 
 const golden = (id) => { const h = (id * 0.6180339887) % 1, s = 0.62, l = 0.58, a = s * Math.min(l, 1 - l), f = (k) => { const t = (k + h * 12) % 12; return l - a * Math.max(-1, Math.min(t - 3, 9 - t, 1)); }; return [f(0), f(8), f(4)]; };
 
@@ -149,7 +150,13 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
   $('segShow').onchange = (e) => G.mesh && (G.mesh.visible = e.target.checked);
   $('segVol').onchange = (e) => (vol.mesh.material.visible = e.target.checked);
   $('segOp').oninput = (e) => { if (!G.mesh) return; const v = +e.target.value; G.mesh.material.opacity = v; G.mesh.material.transparent = v < 1; G.mesh.material.needsUpdate = true; };
-  $('segCsv').onclick = csv; $('segObj').onclick = obj;
+  function labelsOut() {
+    if (!G.res) return; const g = S.geo;
+    const { blob, bits, max } = labelTiff(G.res.labels, g.shape, g.voxel, g.origin, S.img.unitKnown ? 'micron' : 'pixel');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fileBase()}_labels.tif`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast(`Label image saved: ${max} objects, ${bits}-bit, level ${S.L} (${g.shape.slice().reverse().join(' × ')} voxels). Values match the CSV id column.`);
+  }
+  $('segCsv').onclick = csv; $('segObj').onclick = obj; $('segLab').onclick = labelsOut;
   $('segClear').onclick = () => { clear(); if (G.field) slices.setOverlay({ field: G.field, thr: G.thr }); };
   $('segTable').onclick = (e) => {
     const h = e.target.closest('th'); if (h) { const k = h.dataset.k; G.sort = [k, G.sort[0] === k ? -G.sort[1] : -1]; table(); return; }
