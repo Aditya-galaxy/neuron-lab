@@ -5,6 +5,7 @@ import { openImage, storeFromUrl, storeFromFiles, storeFromZipFile, levelGeometr
 import { createVolume, MAXC } from './volume.js';
 import { createSlices } from './slices.js';
 import { setupVR } from '../vr.js';
+import { toUm, toVox, pointValues, lineProfile, sphereStats, pick3D, createOverlays, toCSV, download } from './measure.js';
 
 const $ = (id) => document.getElementById(id);
 const SAMPLES = [
@@ -35,7 +36,7 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 
 // ---------- state ----------
 const S = { img: null, L: 0, t: 0, geo: null, chans: [], gamma: 1, loadId: 0 };
-const slices = createSlices($('slices'), { onCross: (p) => vol.setCross(...p, S.geo.shape), onHover: showReadout });
+const slices = createSlices($('slices'), { onCross: (p) => vol.setCross(...p, S.geo.shape), onHover: showReadout, onPick: (p) => handlePick(p, false) });
 
 function toast(msg, ms = 4000) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 function status(msg) { $('vstatus').classList.toggle('hidden', !msg); if (msg) $('vstatusText').textContent = msg; }
@@ -54,7 +55,7 @@ async function openSource(src, opts = {}) {
     S.img = img; S.t = 0; S.invert = !!opts.invert;
     setMode(opts.mode ?? 0);
     // forget everything about the previous dataset
-    S.slicesReady = false; S.prevShape = null; resetCrop();
+    S.slicesReady = false; S.prevShape = null; resetCrop(); M.list = []; M.pending = null; M.sel = null;
     $('readout').innerHTML = '<span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span>';
     S.chans = img.channels.map((c) => ({ ...c, on: c.visible, raw: null }));
     buildLevelSelect(); buildTime();
@@ -104,7 +105,7 @@ async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
   if (cross && S.prevShape) { const r = cross.map((v, i) => Math.round(((v + 0.5) / S.prevShape[i]) * geo.shape[i] - 0.5)); slices.setCross(r); vol.setCross(...r, geo.shape); }
   else vol.setCross(...p, geo.shape);
   S.prevShape = geo.shape; S.slicesReady = true;
-  buildInfo(); buildChannels(); buildCrop(); applyAll();
+  buildInfo(); buildChannels(); buildCrop(); applyAll(); defaultRadius(); refreshMeasures();
   $('vleft').classList.remove('hidden'); $('vright').classList.remove('hidden');
   S.statusBase = preview ? S.statusBase : ''; status(preview ? 'Preview shown · loading full resolution…' : '');
 }
@@ -215,6 +216,161 @@ function showReadout(p, vals) {
     ${vals.map((v, i) => `<div><i style="background:${chans[i].color}"></i>${chans[i].label}: <b>${fmtVal(v)}</b></div>`).join('')}`;
 }
 
+// ---------- measuring tools ----------
+const M = { tool: 'inspect', list: [], pending: null, sel: null, next: 1, radius: null };
+const overlays = createOverlays(vol.mesh);
+const COLS = ['#ffd23d', '#3dc8ff', '#ff6a3d', '#b07cff', '#5dff8a', '#ff4f9a'];
+const HINTS = {
+  inspect: 'Click a slice, or the 3D view (picks the brightest point along the ray), to move the crosshair.',
+  point: 'Click a slice or the 3D view to pin a point and record its values.',
+  line: 'Click two points to measure their distance and the intensity profile between them. Esc cancels.',
+  sphere: 'Click to place a sphere. It reports voxel count, volume and statistics per channel.',
+};
+const unit = () => (S.img?.unitKnown ? 'µm' : 'units');
+const liveChans = () => S.chans.slice(0, MAXC).filter((c) => c.raw);
+const fmtN = (v) => (v == null || !isFinite(v) ? '–' : Math.abs(v) >= 1000 || Number.isInteger(v) ? Math.round(v).toLocaleString() : Math.abs(v) >= 10 ? v.toFixed(1) : v.toPrecision(3));
+const fmtL = (v) => `${v >= 100 ? v.toFixed(1) : v.toPrecision(3)} ${unit()}`;
+
+function setTool(t) {
+  M.tool = t; M.pending = null;
+  [...$('toolSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  $('toolHint').textContent = HINTS[t]; $('radRow').classList.toggle('hidden', t !== 'sphere');
+  renderer.domElement.style.cursor = t === 'inspect' ? '' : 'crosshair';
+  refreshMeasures();
+}
+$('toolSeg').onclick = (e) => { if (e.target.dataset.t) setTool(e.target.dataset.t); };
+function defaultRadius() {
+  if (M.radius != null || !S.geo) return;
+  const ext = Math.min(...S.geo.shape.map((n, i) => n * S.geo.voxel[i])), r = ext * 0.06, p = 10 ** Math.floor(Math.log10(r));
+  M.radius = [1, 2, 5, 10].map((k) => k * p).reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a));
+  $('radIn').value = +M.radius.toPrecision(3); $('radUnit').textContent = unit();
+}
+$('radIn').oninput = (e) => {
+  const r = +e.target.value; if (!(r > 0)) return; M.radius = r;
+  const m = M.list.find((x) => x.id === M.sel); if (m?.type === 'sphere') { m.r = r; refreshMeasures(); }
+};
+
+/** p: voxel [z, y, x] at the level on screen. Returns true if a tool used the click. */
+function handlePick(p, from3D) {
+  if (!S.geo) return false;
+  const A = toUm(S.geo, p);
+  if (M.tool === 'inspect') { if (from3D) { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); } return false; }
+  slices.setCross(p); vol.setCross(...p, S.geo.shape);
+  if (M.tool === 'point') addMeasure({ type: 'point', A });
+  if (M.tool === 'sphere') addMeasure({ type: 'sphere', A, r: M.radius });
+  if (M.tool === 'line') {
+    if (!M.pending) { M.pending = { type: 'pending', A, color: COLS[(M.next - 1) % COLS.length] }; refreshMeasures(); toast('Now click the second point', 2000); }
+    else { addMeasure({ type: 'line', A: M.pending.A, B: A }); M.pending = null; }
+  }
+  return true;
+}
+function addMeasure(m) {
+  m.id = M.next++; m.color = COLS[(m.id - 1) % COLS.length]; m.name = `${{ point: 'Point', line: 'Line', sphere: 'Sphere' }[m.type]} ${m.id}`;
+  M.list.push(m); M.sel = m.id; refreshMeasures();
+}
+function compute(m) {
+  const ch = liveChans(), g = S.geo;
+  if (m.type === 'point') m.res = { vals: pointValues(ch, g, m.A) };
+  if (m.type === 'line') m.res = lineProfile(ch, g, m.A, m.B);
+  if (m.type === 'sphere') m.res = sphereStats(ch, g, m.A, m.r);
+}
+function refreshMeasures() {
+  if (!S.geo) return;
+  const g = S.geo, ch = liveChans();
+  overlays.clear();
+  const marks = [];
+  for (const m of [...M.list, ...(M.pending ? [M.pending] : [])]) {
+    if (m.type !== 'pending') compute(m);
+    const a = toVox(g, m.A), b = m.B && toVox(g, m.B);
+    overlays.add({ type: m.type, a, b, r: m.r, color: m.color }, g);
+    marks.push({ type: m.type, a, b, r: m.r && g.voxel.map((v) => m.r / v), color: m.color });
+  }
+  slices.setMarks(marks);
+  const list = $('mList');
+  if (!M.list.length) list.innerHTML = '<p class="dim">None yet. Pick Point, Line or Sphere above.</p>';
+  else list.innerHTML = M.list.map((m) => {
+    const r = m.res; let head = '', rows = '';
+    if (m.type === 'point') { head = ''; rows = ch.map((c, j) => `<div><i style="background:${c.color}"></i>${c.label}: <b>${fmtN(r.vals[j])}</b></div>`).join(''); }
+    if (m.type === 'line') { head = fmtL(r.length); rows = ch.map((c, j) => { let mx = -Infinity, mn = Infinity, s = 0; for (const v of r.vals[j]) { mx = Math.max(mx, v); mn = Math.min(mn, v); s += v; } return `<div><i style="background:${c.color}"></i>${c.label}: mean <b>${fmtN(s / r.vals[j].length)}</b> · ${fmtN(mn)}–${fmtN(mx)}</div>`; }).join(''); }
+    if (m.type === 'sphere') { head = `r ${fmtL(m.r)} · ${r.n.toLocaleString()} voxels · ${fmtN(r.volume)} ${unit()}³`; rows = ch.map((c, j) => { const s = r.chans[j]; return `<div><i style="background:${c.color}"></i>${c.label}: mean <b>${fmtN(s.mean)}</b> ± ${fmtN(s.sd)} · max ${fmtN(s.max)} · sum ${fmtN(s.sum)}</div>`; }).join(''); }
+    return `<div class="m ${m.id === M.sel ? 'sel' : ''}" data-id="${m.id}"><div class="mTop"><i style="background:${m.color}"></i><b>${m.name}</b> <span class="dim">${head}</span><button class="del" title="Delete">×</button></div><div class="mVals">${rows}</div></div>`;
+  }).join('');
+  const sel = M.list.find((m) => m.id === M.sel);
+  $('profileBox').classList.toggle('hidden', sel?.type !== 'line');
+  if (sel?.type === 'line') drawProfile(sel);
+  $('mNote').textContent = M.list.length ? `Computed on resolution level ${S.L} (voxel ${g.voxel.slice().reverse().map((v) => +v.toPrecision(3)).join(' × ')} ${unit()}). Lines are sampled by trilinear interpolation; spheres count every voxel whose centre is inside.${S.L ? ' Pick a finer level for more precise numbers.' : ''}` : '';
+}
+$('mList').onclick = (e) => {
+  const row = e.target.closest('.m'); if (!row) return; const id = +row.dataset.id;
+  if (e.target.classList.contains('del')) { M.list = M.list.filter((m) => m.id !== id); if (M.sel === id) M.sel = null; refreshMeasures(); return; }
+  M.sel = id; const m = M.list.find((x) => x.id === id);
+  const p = toVox(S.geo, m.A).map((v, i) => Math.min(S.geo.shape[i] - 1, Math.max(0, Math.round(v)))); slices.setCross(p); vol.setCross(...p, S.geo.shape);
+  if (m.type === 'sphere') { M.radius = m.r; $('radIn').value = +m.r.toPrecision(4); }
+  refreshMeasures();
+};
+$('clearBtn').onclick = () => { M.list = []; M.sel = null; M.pending = null; refreshMeasures(); };
+
+function drawProfile(m) {
+  const cv = $('profile'), c = cv.getContext('2d'), W = cv.width, H = cv.height, pad = { l: 8, r: 8, t: 10, b: 26 }, r = m.res, ch = liveChans();
+  c.clearRect(0, 0, W, H); c.fillStyle = 'rgba(255,255,255,.03)'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1; c.beginPath(); c.moveTo(pad.l, H - pad.b); c.lineTo(W - pad.r, H - pad.b); c.stroke();
+  const legend = [];
+  ch.forEach((cc, j) => {
+    const v = r.vals[j]; let mn = Infinity, mx = -Infinity; for (const x of v) { mn = Math.min(mn, x); mx = Math.max(mx, x); }
+    const span = mx - mn || 1; c.strokeStyle = cc.color; c.lineWidth = 2.2; c.beginPath();
+    for (let k = 0; k < v.length; k++) { const x = pad.l + (k / (v.length - 1)) * (W - pad.l - pad.r), y = H - pad.b - ((v[k] - mn) / span) * (H - pad.t - pad.b); k ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.stroke(); legend.push(`${cc.label} ${fmtN(mn)}–${fmtN(mx)}`);
+  });
+  c.fillStyle = '#8d978f'; c.font = '20px -apple-system, sans-serif'; c.textBaseline = 'bottom';
+  c.textAlign = 'left'; c.fillText('0', pad.l, H - 2); c.textAlign = 'right'; c.fillText(fmtL(r.length), W - pad.r, H - 2); c.textAlign = 'left';
+  $('profLab').textContent = `${m.name}: each channel scaled to its own range (${legend.join('; ')})`;
+}
+$('profile').onmousemove = (e) => {
+  const m = M.list.find((x) => x.id === M.sel); if (!m || m.type !== 'line') return;
+  const rc = e.target.getBoundingClientRect(), t = Math.min(1, Math.max(0, (e.clientX - rc.left) / rc.width)), k = Math.round(t * (m.res.d.length - 1));
+  $('profLab').textContent = `${fmtL(m.res.d[k])} along ${m.name}: ` + liveChans().map((c, j) => `${c.label} ${fmtN(m.res.vals[j][k])}`).join(' · ');
+};
+$('profile').onmouseleave = () => { const m = M.list.find((x) => x.id === M.sel); if (m) drawProfile(m); };
+
+const fileBase = () => (S.img?.name || 'image').replace(/[^\w.-]+/g, '_');
+$('csvBtn').onclick = () => {
+  if (!M.list.length) return toast('No measurements yet.');
+  const u = unit(), ch = liveChans(), g = S.geo, vx = g.voxel.slice().reverse().map((v) => +v.toPrecision(6)).join('x'), rows = [
+    ['dataset', 'level', `voxel_xyz_${u}`, 'id', 'type', 'channel', `x_${u}`, `y_${u}`, `z_${u}`, `x2_${u}`, `y2_${u}`, `z2_${u}`, `length_${u}`, `radius_${u}`, 'n_voxels', `volume_${u}3`, 'value', 'mean', 'sd', 'min', 'max', 'sum']];
+  for (const m of M.list) ch.forEach((c, j) => {
+    const base = [S.img.name, S.L, vx, m.name, m.type, c.label, m.A[2], m.A[1], m.A[0], m.B?.[2], m.B?.[1], m.B?.[0]];
+    if (m.type === 'point') rows.push([...base, null, null, null, null, m.res.vals[j]]);
+    if (m.type === 'line') { const v = m.res.vals[j]; let s = 0, mn = Infinity, mx = -Infinity; for (const x of v) { s += x; mn = Math.min(mn, x); mx = Math.max(mx, x); } rows.push([...base, m.res.length, null, null, null, null, s / v.length, null, mn, mx, null]); }
+    if (m.type === 'sphere') { const s = m.res.chans[j]; rows.push([...base, null, m.r, m.res.n, m.res.volume, null, s.mean, s.sd, s.min, s.max, s.sum]); }
+  });
+  download(`${fileBase()}_measurements.csv`, toCSV(rows));
+};
+$('profCsv').onclick = () => {
+  const m = M.list.find((x) => x.id === M.sel); if (m?.type !== 'line') return;
+  const u = unit(), ch = liveChans(), rows = [[`distance_${u}`, `x_${u}`, `y_${u}`, `z_${u}`, ...ch.map((c) => c.label)]];
+  m.res.d.forEach((d, k) => rows.push([d, m.res.pos[k][2], m.res.pos[k][1], m.res.pos[k][0], ...ch.map((c, j) => m.res.vals[j][k])]));
+  download(`${fileBase()}_${m.name.replace(' ', '_')}_profile.csv`, toCSV(rows));
+};
+
+// click (not drag) in the 3D view picks a voxel
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', (e) => (downAt = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || !S.geo || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  vol.mesh.updateMatrixWorld();
+  const chans = liveChans().map((c) => ({ raw: c.raw, on: c.on, win: c.winRaw }));
+  const p = pick3D({ ndc, camera, mesh: vol.mesh, chans, shape: S.geo.shape, crop, mode: vol.uniforms.uMode.value, density: vol.uniforms.uDensity.value });
+  if (p) handlePick(p, true); else if (M.tool !== 'inspect') toast('Nothing visible there. Click on a bright structure.', 2000);
+});
+addEventListener('keydown', (e) => {
+  if (e.target.closest?.('input, select, textarea')) return;
+  if (e.key === 'Escape' && M.pending) { M.pending = null; refreshMeasures(); }
+  const t = { i: 'inspect', p: 'point', l: 'line', s: 'sphere' }[e.key.toLowerCase()]; if (t && S.geo) setTool(t);
+  if ((e.key === 'Delete' || e.key === 'Backspace') && M.sel) { M.list = M.list.filter((m) => m.id !== M.sel); M.sel = null; refreshMeasures(); }
+});
+setTool('inspect');
+
 // ---------- sources ----------
 SAMPLES.forEach((s, i) => $('samples').insertAdjacentHTML('beforeend', `<option value="${i}">${s.name}</option>`));
 $('samples').onchange = (e) => { const s = SAMPLES[+e.target.value]; e.target.value = ''; if (!s) return; $('urlIn').value = s.url; openSource(storeFromUrl(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
@@ -249,4 +405,4 @@ addEventListener('drop', async (e) => {
 
 const qs = new URLSearchParams(location.search).get('url');
 if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(storeFromUrl(qs), { url: qs, invert: smp?.invert, mode: smp?.mode }); } }
-window.__viewer = { S, vol, slices, camera, controls, openSource, storeFromUrl };
+window.__viewer = { S, M, vol, slices, camera, controls, openSource, storeFromUrl, handlePick, setTool };

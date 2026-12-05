@@ -27,3 +27,22 @@ body.viewer #vtop { position: fixed; top: 12px; left: 16px; right: 16px; display
 #vstatus .spinner { width: 16px; height: 16px; }
 #dropHint { position: fixed; inset: 20px; border: 2px dashed var(--accent); border-radius: 16px; display: grid; place-content: center; font-size: 18px; background: rgba(0,0,0,.5); pointer-events: none; z-index: 9; }
 #vleft .row input[type=range] { min-width: 0; } #vleft { overflow-x: hidden; }
+#toolSeg { margin-bottom: 6px; } #toolHint { font-size: 11.5px; line-height: 1.4; margin: 0 0 8px; }
+#radRow { display: flex; gap: 8px; align-items: center; font-size: 12.5px; margin: 0 0 8px; }
+#radIn { width: 80px; font: inherit; font-size: 12px; background: rgba(255,255,255,.07); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+#measures { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.mHead { display: flex; gap: 6px; align-items: center; } .mHead h3 { flex: 1; margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.mHead button, .profFoot button { font: inherit; font-size: 11.5px; background: rgba(255,255,255,.07); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+#mList { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; } #mList p { font-size: 12px; margin: 2px 0; }
+.m { border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; font-size: 11.5px; cursor: pointer; } .m.sel { border-color: rgba(93,255,138,.5); background: rgba(93,255,138,.05); }
+.m i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; } .mTop { display: flex; align-items: center; gap: 4px; } .mTop .dim { flex: 1; }
+.m .del { background: none; border: 0; color: var(--dim); font-size: 16px; cursor: pointer; line-height: 1; } .mVals { margin-top: 3px; line-height: 1.45; }
+#profileBox { margin-top: 8px; } #profile { width: 100%; height: auto; border-radius: 6px; display: block; cursor: crosshair; }
+.profFoot { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; font-size: 11px; } .profFoot span { flex: 1; }
+#mNote { font-size: 11px; line-height: 1.4; }
+body.viewer .brand h1 { white-space: nowrap; }
+@media (max-width: 1250px) { body.viewer .brand p { display: none; } }
+@media (max-width: 1000px) {
+  #vleft { width: 232px; } #vright { width: 272px; }
+  .openbar input[type=url] { min-width: 60px; } .openbar select { max-width: 96px; } .tourLink { display: none; }
+}

@@ -49,8 +49,20 @@
   </aside>
 
   <aside id="vright" class="panel hidden">
+    <div class="seg" id="toolSeg">
+      <button data-t="inspect" class="on" title="Click to move the crosshair (I)">Inspect</button><button data-t="point" title="Pin a point and record its values (P)">Point</button><button data-t="line" title="Distance and intensity profile between two points (L)">Line</button><button data-t="sphere" title="Region statistics in a sphere (S)">Sphere</button>
+    </div>
+    <p id="toolHint" class="dim"></p>
+    <label class="row hidden" id="radRow">Radius <input type="number" id="radIn" min="0" step="any" /> <span id="radUnit">µm</span></label>
     <div id="slices"></div>
     <div id="readout"><span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span></div>
+    <div id="measures">
+      <div class="mHead"><h3>Measurements</h3><button id="csvBtn" title="Download all measurements as CSV">Export CSV</button><button id="clearBtn">Clear</button></div>
+      <div id="mList"><p class="dim">None yet. Pick Point, Line or Sphere above.</p></div>
+      <div id="profileBox" class="hidden"><canvas id="profile" width="620" height="210"></canvas>
+        <div class="profFoot"><span id="profLab" class="dim"></span><button id="profCsv">Profile CSV</button></div></div>
+      <p class="dim" id="mNote"></p>
+    </div>
   </aside>
 
   <div id="hello" class="panel">

@@ -58,7 +58,13 @@ arrays) from a URL, a local `.zarr` folder (button or drag and drop; read in pla
 - Share: `viewer.html?url=…` reopens a URL dataset.
 - Tested on: marmoset neurons, layer 1 axons, carp CT (OME-Zarr Open SciVis, v0.5 sharded), HeLa FIB-SEM
   (OpenOrganelle, v0.4 blosc), and a local 2-channel uint16 folder made by `scripts/make_test_omezarr.py`.
-- Not yet: probes/measurements, annotation and export, HCS plates, labels (see `docs/pro-plan.md`).
+- Measure (keys I / P / L / S): Inspect (click a slice or the 3D view; in 3D it picks the brightest voxel along the ray in
+  MIP, or where the ray turns 50% opaque in Volume mode), Point (values at a voxel), Line (length + per-channel intensity
+  profile, trilinear), Sphere (voxel count, volume, mean, SD, min, max, sum of every voxel whose centre is inside).
+  Positions are kept in µm, so measurements survive resolution changes and are recomputed on the level on screen.
+  Export: measurements CSV (one row per measurement per channel) and line-profile CSV. Checked against numpy on the
+  synthetic test image: identical counts, volumes, means, SDs, sums and profile values.
+- Not yet: annotation with notes, saving/loading sessions, HCS plates, labels (see `docs/pro-plan.md`).
 
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
