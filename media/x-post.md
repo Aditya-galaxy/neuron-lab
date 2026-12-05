@@ -5,7 +5,7 @@ I built a zoom from a real cubic millimetre of mouse brain down to the molecules
 
 Cortex: 12,894 real neurons (MICrONS)
 Synapse: rebuilt from 8 nm electron microscopy
-Molecules: real protein structures (PDB). The release is a model, with a clock showing the real time, ~2 ms
+Molecules: real protein structures (PDB). The release is a model, with a clock showing the real time (~5 ms in all)
 
 Runs in the browser. Works in VR too.
 
@@ -16,7 +16,7 @@ Runs in the browser. Works in VR too.
 
 3/ Level 2 is one real synapse. The 3D surfaces are rebuilt from the segmentation and stacked on the real 8 nm EM sections. Pink = the ~20 nm cleft.
 
-4/ Level 3 is a model, labelled as one. The receptors and SNAREs are real atomic structures (PDB 3KG2, 4PE5, 1SFC). The release sequence is: Ca²⁺ in → SNAREs zip → pore → vesicle collapses → glutamate → AMPA opens → Na⁺ in. The clock shows real time; it's all over in ~2 ms.
+4/ Level 3 is a model, labelled as one. The receptors and SNAREs are real atomic structures (PDB 3KG2, 4PE5, 1SFC). The release sequence is: Ca²⁺ in → SNAREs zip → pore → vesicle collapses → glutamate → AMPA opens → Na⁺ in. The clock shows real time; the whole thing takes ~5 ms.
 
 5/ Three.js + WebXR, so you can also stand inside the cleft in VR. Webcam hand tracking + voice also work.
 
