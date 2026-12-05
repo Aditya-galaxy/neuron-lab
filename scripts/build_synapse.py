@@ -36,8 +36,13 @@ def mesh_from_mask(mask, res_nm, origin_nm, step=1, smooth=1.0, max_faces=9000):
         import pymeshlab
         ms = pymeshlab.MeshSet(); ms.add_mesh(pymeshlab.Mesh(v.astype(float), f.astype(np.int32)))
         ms.meshing_decimation_quadric_edge_collapse(targetfacenum=max_faces, preservetopology=False, qualitythr=0.2)
+        ms.meshing_remove_unreferenced_vertices()
         mm = ms.current_mesh(); v, f = mm.vertex_matrix(), mm.face_matrix()
-    return v, f
+    # drop faces touching stray vertices outside the cut-out (decimation can leave some at the origin)
+    lo_ok, hi_ok = origin_nm - res_nm, origin_nm + (np.array(mask.shape) + 1) * res_nm
+    good = np.all((v >= lo_ok) & (v <= hi_ok), axis=1)
+    f = f[good[f].all(1)]
+    return (v, f) if len(f) else None
 
 
 def build(key, ctr_vox4, pre_root, post_root, meta):
