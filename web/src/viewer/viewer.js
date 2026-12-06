@@ -17,9 +17,9 @@ const SAMPLES = [
   { name: 'Neocortical layer 1 axons · light microscopy', url: 'https://ome-zarr-scivis.s3.us-east-1.amazonaws.com/v0.5/96x2/neocortical_layer_1_axons.ome.zarr' },
   { name: 'HeLa cell · FIB-SEM (OpenOrganelle)', url: 'https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.zarr/recon-1/em/fibsem-uint8', invert: true, mode: 1 },
   { name: 'Carp · CT', url: 'https://ome-zarr-scivis.s3.us-east-1.amazonaws.com/v0.5/96x2/carp.ome.zarr' },
-  { name: 'Mouse visual cortex, 1 mm³ · EM (MICrONS)', url: 'gs://iarpa_microns/minnie/minnie65/em', mode: 1 },
-  { name: 'Human temporal cortex, 1 mm³ · EM (H01)', url: 'gs://h01-release/data/20210601/4nm_raw', mode: 1 },
-  { name: 'Fly central brain · EM (FlyEM hemibrain)', url: 'gs://neuroglancer-janelia-flyem-hemibrain/emdata/clahe_yz/jpeg', mode: 1 },
+  { name: 'Mouse visual cortex, 1 mm³ · EM (MICrONS)', url: 'gs://iarpa_microns/minnie/minnie65/em', seg: 'gs://iarpa_microns/minnie/minnie65/seg_m1300', mode: 1 },
+  { name: 'Human temporal cortex, 1 mm³ · EM (H01)', url: 'gs://h01-release/data/20210601/4nm_raw', seg: 'gs://h01-release/data/20210601/c3', mode: 1 },
+  { name: 'Fly central brain · EM (FlyEM hemibrain)', url: 'gs://neuroglancer-janelia-flyem-hemibrain/emdata/clahe_yz/jpeg', seg: 'gs://neuroglancer-janelia-flyem-hemibrain/v1.2/segmentation', mode: 1 },
 ];
 const BUDGET = 256 ** 3, HARD_MAX = 640 ** 3;
 
@@ -63,6 +63,7 @@ async function openSource(src, opts = {}) {
     const img = await (src.precomputed ? openPrecomputed : src.tiff ? openTiff : openImage)(src.precomputed || src.tiff || src, (b) => { bytes += b; if (id === S.loadId && S.statusBase) status(`${S.statusBase} · ${fmtMB(bytes)}`); });
     if (id !== S.loadId) return;
     S.img = img; S.t = 0; S.invert = !!opts.invert;
+    seg.G.layer = null; S.segUrl = null; $('layerUrl').value = opts.seg || ''; $('layerNote').textContent = '';
     setMode(opts.mode ?? 0);
     // forget everything about the previous dataset
     S.slicesReady = false; S.prevShape = null; resetCrop(); M.list = []; M.pending = null; M.sel = null;
@@ -75,6 +76,7 @@ async function openSource(src, opts = {}) {
     if (target !== coarse && coarseN >= 32 ** 3) await loadLevel(coarse, id, () => (bytes = 0), true); // quick preview first (skipped when it would be a few voxels)
     await loadLevel(target, id, () => (bytes = 0));
     if (opts.url) { S.url = opts.url; shareUrl(); }
+    if (opts.segOn && id === S.loadId) seg.loadLayer();
   } catch (e) {
     if (id !== S.loadId) return;
     console.error(e); status(''); toast('Could not open: ' + e.message, 8000);
@@ -262,6 +264,7 @@ function shareUrl() {
   if (!S.url) return;
   let q = '?url=' + encodeURIComponent(S.url);
   if (S.img?.getRegion) { const r = S.img.getRegion(), f = S.img.fullRegion(); if (r.min.some((v, d) => v !== f.min[d] || r.max[d] !== f.max[d])) q += '&region=' + [...r.min, ...r.max].map((v) => +v.toFixed(3)).join(','); }
+  if (seg.G.layer?.on) q += '&seg=' + encodeURIComponent(seg.G.layer.url);
   history.replaceState(null, '', q);
 }
 function buildRegion() {
@@ -291,6 +294,7 @@ function showReadout(p, vals) {
   const chans = S.chans.slice(0, MAXC).filter((c) => c.raw);
   $('readout').innerHTML = `<div><b>x</b> ${p[2]} <b>y</b> ${p[1]} <b>z</b> ${p[0]} <span class="dim">voxel, level ${S.L}</span></div>
     <div class="dim">${pos.slice().reverse().map((v) => fmtUm(v, known)).join(', ')}</div>
+    ${(() => { const s = seg.idAt(p); return s ? `<div>${s.replace(/^segment (\d+)/, 'Segment <span class="segId">$1</span>')}</div>` : ''; })()}
     ${vals.map((v, i) => `<div><i style="background:${chans[i].color}"></i>${chans[i].label}: <b>${fmtVal(v)}</b></div>`).join('')}`;
   $('sbPos').textContent = `x ${p[2]}  y ${p[1]}  z ${p[0]}  (${pos.slice().reverse().map((v) => fmtUm(v, known)).join(', ')})`;
   $('sbVals').innerHTML = vals.map((v, i) => `<i style="background:${chans[i].color}"></i>${fmtVal(v)}`).join('');
@@ -334,7 +338,7 @@ $('radIn').oninput = (e) => {
 function handlePick(p, from3D) {
   if (!S.geo) return false;
   const A = toUm(S.geo, p);
-  if (M.tool === 'inspect') { if (from3D) { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); } return false; }
+  if (M.tool === 'inspect') { if (!from3D) seg.pickVoxel(p); if (from3D) { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); } return false; }
   slices.setCross(p); vol.setCross(...p, S.geo.shape);
   if (M.tool === 'point') addMeasure({ type: 'point', A });
   if (M.tool === 'sphere') addMeasure({ type: 'sphere', A, r: M.radius });
@@ -461,7 +465,7 @@ addEventListener('keydown', (e) => {
 setTool('inspect');
 
 // ---------- sources ----------
-const openSample = (s) => { $('urlIn').value = s.url; openSource(fromUrlAny(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
+const openSample = (s) => { $('urlIn').value = s.url; openSource(fromUrlAny(s.url), { url: s.url, invert: s.invert, mode: s.mode, seg: s.seg }); };
 $('helloSamples').innerHTML = '<div class="lab">Sample data (streamed)</div>';
 SAMPLES.forEach((s) => {
   const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => { closeMenus(); openSample(s); }; $('sampleMenu').append(b);
@@ -499,9 +503,10 @@ addEventListener('drop', async (e) => {
 const qs = new URLSearchParams(location.search).get('url');
 const qr = new URLSearchParams(location.search).get('region')?.split(',').map(Number);
 const region = qr?.length === 6 && qr.every(Number.isFinite) ? { min: qr.slice(0, 3), max: qr.slice(3) } : null;
-if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(fromUrlAny(qs), { url: qs, invert: smp?.invert, mode: smp?.mode, region }); } }
+const qseg = new URLSearchParams(location.search).get('seg');
+if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(fromUrlAny(qs), { url: qs, invert: smp?.invert, mode: smp?.mode, region, seg: qseg || smp?.seg, segOn: !!qseg }); } }
 const seg = createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross: (p) => { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); },
-  onChange: () => { if (seg.G.res) S.selLayer = 'obj'; if (S.geo) buildChannels(); } });
+  onChange: () => { if (seg.G.res) S.selLayer = 'obj'; if (S.geo) buildChannels(); shareUrl(); } });
 // ---------- application shell: menus, tabs, panels ----------
 const closeMenus = () => document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open'));
 function syncMenus() {

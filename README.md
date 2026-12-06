@@ -116,7 +116,18 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   MICrONS mouse visual cortex, H01 human temporal cortex, FlyEM hemibrain. Checked against CloudVolume: whole MICrONS
   at 4 µm (15.1 M voxels), a MICrONS crop at 8 × 8 × 40 nm (raw, gzip, sharded), an H01 crop at 4 × 4 × 33 nm
   (JPEG, sharded) and a hemibrain crop at 32 nm: identical voxel counts, sums and samples. The murmurhash3 path
-  matches the `mmh3` library. Segmentation layers are not read yet.
+  matches the `mmh3` library.
+- Segmentation layers (Objects tab → Segmentation layer, or `&seg=` in the share link): reads a precomputed
+  segmentation (`compressed_segmentation` or raw, uint64 or uint32, sharded or not) for the box that is loaded, at the
+  coarsest scale that is at least as fine as the image, sampled at each image voxel centre (identity when the grids
+  match). Labels show on the slices; hover shows the segment ID; click a cell on a slice or in 3D to select it, see its
+  ID and voxel count, and isolate its surface ("Only selected"). Surfaces are built from those voxels in one pass over
+  all labels (the dataset's own meshes are finer); above 20,000 segments in view only the slices are drawn. CSV export
+  has one row per segment with its dataset ID. The samples come with MICrONS `seg_m1300`, H01 `c3` and hemibrain v1.2.
+  Checked against CloudVolume: a MICrONS box at 8 × 8 × 40 nm (2.10 M voxels, 91 segments), a hemibrain box at 16 nm
+  (2.10 M), an H01 box at 8 × 8 × 33 nm (1.05 M), a 24 nm grid sampled from the 16 nm MICrONS scale, and a hemibrain
+  box hanging off the volume's edge: every voxel's ID identical. The viewer's own CSV for the MICrONS box gives the
+  same voxel count and ID sum.
 - Tested on: marmoset neurons, layer 1 axons, carp CT (OME-Zarr Open SciVis, v0.5 sharded), HeLa FIB-SEM
   (OpenOrganelle, v0.4 blosc), and a local 2-channel uint16 folder made by `scripts/make_test_omezarr.py`.
 - Measure (keys I / P / L / S): Inspect (click a slice or the 3D view; in 3D it picks the brightest voxel along the ray in

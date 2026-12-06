@@ -123,7 +123,15 @@
       </div>
 
       <div class="tab hidden" data-tab="objects">
+        <div id="layerBox" class="hidden">
+          <h4>Segmentation layer</h4>
+          <p class="dim small">The dataset's own cell labels (Neuroglancer precomputed), read for the box that is loaded. Click a cell on a slice or in 3D to see its ID and shape.</p>
+          <div class="layerRow"><input type="text" id="layerUrl" spellcheck="false" placeholder="gs://bucket/path/to/segmentation" /><button id="layerLoad" class="primary">Load labels</button></div>
+          <p id="layerNote" class="dim small"></p>
+          <hr />
+        </div>
         <div id="segBox" class="hidden">
+          <h4>Reconstruct from the image</h4>
           <p class="dim small">Segment bright structures (nuclei, cells, puncta) into separate 3D objects and measure them. Runs on this computer.</p>
           <div class="form">
             <label>Channel</label><select id="segCh"></select>
@@ -142,6 +150,7 @@
           <div id="segRes" class="hidden">
             <label class="chk"><input type="checkbox" id="segShow" checked /> Surfaces <input type="range" id="segOp" min="0.2" max="1" step="0.05" value="1" title="Opacity" /></label>
             <label class="chk"><input type="checkbox" id="segVol" checked /> Image</label>
+            <label class="chk" title="Show only the selected object in 3D"><input type="checkbox" id="segOnly" /> Only selected</label>
             <div id="segDetail" class="small"></div>
             <div id="segTable"></div>
             <div class="segBtns"><button id="segCsv" title="One row per object: position, volume, diameter, surface, intensity per channel, and the settings used">Objects CSV</button><button id="segLab" title="Label image: each voxel holds its object id (the id column of the CSV), 0 = background. ImageJ TIFF with voxel size; opens in Fiji, napari, MorphoLibJ">Labels TIFF</button><button id="segObj" title="All surfaces in physical units, one object per group (Blender, MeshLab, Fiji 3D Viewer)">Surfaces OBJ</button><button id="segClear">Clear</button></div>

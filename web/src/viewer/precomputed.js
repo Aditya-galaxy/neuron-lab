@@ -100,7 +100,7 @@ export async function openPrecomputed(url, onBytes = () => {}) {
   const F = fetcher(url);
   const infoB = await get(F, 'info', null, onBytes); if (!infoB) throw new Error('No precomputed "info" file at this address.');
   const info = JSON.parse(new TextDecoder().decode(infoB));
-  if (info.type === 'segmentation') throw new Error('This is a segmentation layer. Open the image (EM) layer; segmentations are not supported yet.');
+  if (info.type === 'segmentation') throw new Error('This is a segmentation layer. Open the image (EM) layer first, then add this address under Objects → Segmentation layer.');
   const dtype = info.data_type; if (!TYPED[dtype] || dtype === 'uint64') throw new Error(`Data type ${dtype} is not supported.`);
   const nc = info.num_channels || 1;
   const scales = info.scales.map((s) => ({
@@ -174,4 +174,96 @@ export async function openPrecomputed(url, onBytes = () => {}) {
     setRegion(r) { region = { min: r.min.map((v, d) => Math.max(full.min[d], v)), max: r.max.map((v, d) => Math.min(full.max[d], v)) }; rebuild(); },
     _test: { mortonCompressed, murmur3x86_128lo64 },
   };
+}
+
+// ---- segmentation layers ----
+// compressed_segmentation (neuroglancer src/sliceview/compressed_segmentation/README.md): per channel, a grid of blocks
+// (x fastest); each block has a 2-word header [table offset (24 bits) | bits (8 bits), values offset], offsets in
+// 32-bit words from the channel start. Values are packed `bits` wide (little-endian within 32-bit words), indexing a
+// table of uint64 (2 words, low first) or uint32 labels. `idOf(lo, hi)` maps a label to a compact id.
+function decodeCompressedSeg(b, sz, bs, wordsPer, idOf) {
+  const w = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.byteLength & ~3)));
+  const base = w[0], gx = Math.ceil(sz[0] / bs[0]), gy = Math.ceil(sz[1] / bs[1]), gz = Math.ceil(sz[2] / bs[2]);
+  const out = new Uint32Array(sz[0] * sz[1] * sz[2]);
+  for (let bz = 0; bz < gz; bz++) for (let by = 0; by < gy; by++) for (let bx = 0; bx < gx; bx++) {
+    const h = base + 2 * ((bz * gy + by) * gx + bx), tOff = base + (w[h] & 0xffffff), bits = w[h] >>> 24, vOff = base + w[h + 1];
+    const x0 = bx * bs[0], y0 = by * bs[1], z0 = bz * bs[2], x1 = Math.min(x0 + bs[0], sz[0]), y1 = Math.min(y0 + bs[1], sz[1]), z1 = Math.min(z0 + bs[2], sz[2]);
+    const mask = bits === 32 ? 0xffffffff : (1 << bits) - 1;
+    const tab = (k) => { const o = tOff + k * wordsPer; return idOf(w[o], wordsPer === 2 ? w[o + 1] : 0); };
+    if (!bits) { const id = tab(0); for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) out.fill(id, (z * sz[1] + y) * sz[0] + x0, (z * sz[1] + y) * sz[0] + x1); continue; }
+    const seen = new Map();
+    for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const e = ((z - z0) * bs[1] + (y - y0)) * bs[0] + (x - x0), bit = e * bits, k = (w[vOff + (bit >>> 5)] >>> (bit & 31)) & mask;
+      let id = seen.get(k); if (id === undefined) { id = tab(k); seen.set(k, id); }
+      out[(z * sz[1] + y) * sz[0] + x] = id;
+    }
+  }
+  return out;
+}
+
+export async function openSegmentation(url, onBytes = () => {}) {
+  const F = fetcher(url);
+  const infoB = await get(F, 'info', null, onBytes); if (!infoB) throw new Error('No precomputed "info" file at this address.');
+  const info = JSON.parse(new TextDecoder().decode(infoB));
+  if (info.type !== 'segmentation') throw new Error('This address is an image layer, not a segmentation.');
+  if (!['uint64', 'uint32'].includes(info.data_type)) throw new Error(`Segmentation data type ${info.data_type} is not supported.`);
+  const wordsPer = info.data_type === 'uint64' ? 2 : 1;
+  const scales = info.scales.map((s) => ({ key: s.key, size: s.size, res: s.resolution.map((r) => r / 1000), off: s.voxel_offset || [0, 0, 0], cs: s.chunk_sizes[0], enc: s.encoding,
+    bs: s.compressed_segmentation_block_size, read: s.sharding ? shardReader(F, s.key, s.sharding, onBytes) : null }))
+    .filter((s) => s.enc === 'raw' || s.enc === 'compressed_segmentation');
+  if (!scales.length) throw new Error(`Segmentation encoding ${info.scales[0].encoding} is not supported yet.`);
+  const name = F.url.replace(/^(gs|s3):\/\//, '').split('/').filter(Boolean).slice(-3).join('/');
+
+  /** Labels for an image grid geo = {shape [Z,Y,X], voxel [z,y,x] µm, origin [z,y,x] µm (voxel corner)}: the coarsest
+   *  segmentation scale at least as fine as the grid, sampled at each image voxel's centre (nearest neighbour; exact when
+   *  the grids coincide). Returns compact labels (0 = background) and the dataset's ids for them. */
+  async function labelsFor(geo, progress = () => {}) {
+    const vx = [geo.voxel[2], geo.voxel[1], geo.voxel[0]], o = [geo.origin[2], geo.origin[1], geo.origin[0]], n = [geo.shape[2], geo.shape[1], geo.shape[0]];
+    const fine = scales.filter((s) => s.res.every((r, d) => r <= vx[d] * 1.001 || n[d] === 1));
+    const s = fine.length ? fine[fine.length - 1] : scales[0];
+    // voxel box of the segmentation scale that holds every image voxel centre
+    const box = [0, 1, 2].map((d) => {
+      const lo = Math.floor((o[d] + 0.5 * vx[d]) / s.res[d] + 1e-9), hi = Math.floor((o[d] + (n[d] - 0.5) * vx[d]) / s.res[d] + 1e-9) + 1;
+      return [Math.max(s.off[d], lo), Math.max(Math.max(s.off[d], lo) + 1, Math.min(s.off[d] + s.size[d], hi))];
+    });
+    const BX = box.map(([a, b]) => b - a), seg = new Uint32Array(BX[0] * BX[1] * BX[2]);
+    const ids = [0n], dict = new Map(); // hi -> Map(lo -> compact id)
+    const idOf = (lo, hi) => { if (!lo && !hi) return 0; let m = dict.get(hi); if (!m) dict.set(hi, (m = new Map())); let k = m.get(lo); if (k === undefined) { k = ids.length; ids.push((BigInt(hi) << 32n) | BigInt(lo)); m.set(lo, k); } return k; };
+    const g0 = box.map(([lo], d) => Math.floor((lo - s.off[d]) / s.cs[d])), g1 = box.map(([, hi], d) => Math.floor((hi - 1 - s.off[d]) / s.cs[d]));
+    const todo = []; for (let z = g0[2]; z <= g1[2]; z++) for (let y = g0[1]; y <= g1[1]; y++) for (let x = g0[0]; x <= g1[0]; x++) todo.push([x, y, z]);
+    if (todo.length > 6000) throw new Error(`The labels for this view need ${todo.length} chunks. Load a smaller box first.`);
+    const grid = s.size.map((v, d) => Math.ceil(v / s.cs[d]));
+    let k = 0, done = 0;
+    const work = async () => {
+      while (k < todo.length) {
+        const g = todo[k++], lo = g.map((v, d) => s.off[d] + v * s.cs[d]), hi = lo.map((v, d) => Math.min(v + s.cs[d], s.off[d] + s.size[d])), sz = hi.map((v, d) => v - lo[d]);
+        const b = s.read ? await s.read(mortonCompressed(g, grid)) : await get(F, `${s.key}/${lo[0]}-${hi[0]}_${lo[1]}-${hi[1]}_${lo[2]}-${hi[2]}`, null, onBytes);
+        progress(++done, todo.length); if (!b) continue;
+        let data;
+        if (s.enc === 'compressed_segmentation') data = decodeCompressedSeg(b, sz, s.bs, wordsPer, idOf);
+        else { const w = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + sz[0] * sz[1] * sz[2] * 4 * wordsPer)); data = new Uint32Array(sz[0] * sz[1] * sz[2]); let pl = -1, ph = -1, pk = 0; for (let i = 0; i < data.length; i++) { const l = w[i * wordsPer], h = wordsPer === 2 ? w[i * 2 + 1] : 0; if (l !== pl || h !== ph) { pl = l; ph = h; pk = idOf(l, h); } data[i] = pk; } }
+        for (let z = Math.max(lo[2], box[2][0]); z < Math.min(hi[2], box[2][1]); z++)
+          for (let y = Math.max(lo[1], box[1][0]); y < Math.min(hi[1], box[1][1]); y++) {
+            const x0 = Math.max(lo[0], box[0][0]), x1 = Math.min(hi[0], box[0][1]), src = ((z - lo[2]) * sz[1] + (y - lo[1])) * sz[0] + (x0 - lo[0]);
+            seg.set(data.subarray(src, src + x1 - x0), ((z - box[2][0]) * BX[1] + (y - box[1][0])) * BX[0] + (x0 - box[0][0]));
+          }
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, work));
+    // sample at image voxel centres
+    // index into the label box per image voxel, -1 where the segmentation has no data (background)
+    const ix = [0, 1, 2].map((d) => Int32Array.from({ length: n[d] }, (_, i) => { const v = Math.floor((o[d] + (i + 0.5) * vx[d]) / s.res[d] + 1e-9) - box[d][0]; return v >= 0 && v < BX[d] ? v : -1; }));
+    const same = [0, 1, 2].every((d) => BX[d] === n[d] && ix[d].every((v, i) => v === i));
+    let labels;
+    if (same) labels = new Int32Array(seg.buffer);
+    else {
+      labels = new Int32Array(n[0] * n[1] * n[2]);
+      for (let z = 0, i = 0; z < n[2]; z++) for (let y = 0; y < n[1]; y++) {
+        if (ix[2][z] < 0 || ix[1][y] < 0) { i += n[0]; continue; }
+        const r = (ix[2][z] * BX[1] + ix[1][y]) * BX[0]; for (let x = 0; x < n[0]; x++, i++) labels[i] = ix[0][x] < 0 ? 0 : seg[r + ix[0][x]];
+      }
+    }
+    return { labels, ids, scale: s.key, res: s.res, resampled: !same };
+  }
+  return { name, info, scales, labelsFor, hasMeshes: !!info.mesh, _test: { decodeCompressedSeg } };
 }

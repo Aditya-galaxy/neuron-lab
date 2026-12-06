@@ -158,3 +158,8 @@ table.keys { border-collapse: collapse; width: 100%; } table.keys td { padding: 
 #regionBox button { font: inherit; font-size: 12px; background: #2c2d31; color: var(--fg, #e3e4e7); border: 1px solid #45474d; border-radius: 4px; padding: 4px 9px; cursor: pointer; }
 #regionBox button:hover:not(:disabled) { background: #34363b; } #regionBox button:disabled { opacity: .45; cursor: default; }
 #regionBox button#regionLoad { border-color: rgba(79,142,247,.6); background: rgba(79,142,247,.16); }
+#layerBox h4, #segBox h4 { margin: 2px 0 4px; font-size: 12px; font-weight: 600; }
+#layerBox hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0 10px; }
+.layerRow { display: flex; gap: 5px; } .layerRow input { flex: 1; min-width: 0; font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+#segTable td.sid { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.segId { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; }

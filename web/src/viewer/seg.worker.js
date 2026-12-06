@@ -12,6 +12,7 @@ self.onmessage = (e) => {
   try {
     if (m.cmd === 'preview') { const sm = smoothed(m); post('preview', { field: sm.smooth, otsu: otsu(sm.smooth), range: sm.range }); }
     if (m.cmd === 'run') run(m);
+    if (m.cmd === 'labels') imported(m);
   } catch (err) { post('error', { msg: err.message || String(err) }); }
 };
 
@@ -163,6 +164,20 @@ function run(m) {
     components(mask, lab, shape, seeds + 1); // thin pieces too small to hold a centre
   } else { progress('Finding objects…'); components(mask, lab, shape, 1); if (minVol == null) minVol = 0; }
 
+  const { objs, mesh } = measure(lab, m, minVol, dropEdge);
+  post('done', { labels: lab, objs, seeds, thr, fg, mesh, diameter: split ? diameter : null, minVol }, [lab.buffer, mesh.pos.buffer, mesh.idx.buffer, mesh.oid.buffer]);
+}
+
+// labels supplied by the caller (a dataset's own segmentation): measure and mesh every label, keep them all
+const MAX_SURF = 20000; // more segments than this in view: labels on the slices only
+function imported(m) {
+  const { objs, mesh } = measure(m.labels, m, 0, false, true);
+  post('done', { labels: m.labels, objs, mesh, imported: true }, [m.labels.buffer, mesh.pos.buffer, mesh.idx.buffer, mesh.oid.buffer]);
+}
+
+// per-object measurements from the raw voxels, ids renumbered 1..n (o.src = the id before), then surfaces
+function measure(lab, m, minVol, dropEdge, multi = false) {
+  const { shape, voxel, extra } = m, [Z, Y, X] = shape, n = Z * Y * X;
   // measure every object from the raw voxels
   progress('Measuring…');
   let maxId = 0; for (let i = 0; i < n; i++) if (lab[i] > maxId) maxId = lab[i];
@@ -181,18 +196,18 @@ function run(m) {
   for (let id = 1; id <= maxId; id++) {
     if (!cnt[id] || cnt[id] * vv < minVol || (dropEdge && edge[id])) continue;
     keep[id] = ++next; const o = 6 * id;
-    objs.push({ id: next, voxels: cnt[id], volume: cnt[id] * vv, centroid: [cz[id] / cnt[id], cy[id] / cnt[id], cx[id] / cnt[id]],
+    objs.push({ id: next, src: id, voxels: cnt[id], volume: cnt[id] * vv, centroid: [cz[id] / cnt[id], cy[id] / cnt[id], cx[id] / cnt[id]],
       bbox: [bb[o], bb[o + 1], bb[o + 2], bb[o + 3], bb[o + 4], bb[o + 5]], edge: !!edge[id],
       mean: sums.map((s) => s[id] / cnt[id]), sum: sums.map((s) => s[id]), max: maxs.map((s) => s[id]) });
   }
   for (let i = 0; i < n; i++) lab[i] = keep[lab[i]];
   // nearest neighbour distance between centroids (µm)
-  const P = objs.map((o) => o.centroid.map((v, k) => v * voxel[k]));
-  for (let a = 0; a < objs.length; a++) { let best = Infinity; for (let b = 0; b < objs.length; b++) if (a !== b) { const d = (P[a][0] - P[b][0]) ** 2 + (P[a][1] - P[b][1]) ** 2 + (P[a][2] - P[b][2]) ** 2; if (d < best) best = d; } objs[a].nn = Math.sqrt(best); }
+  const P = multi ? [] : objs.map((o) => o.centroid.map((v, k) => v * voxel[k])); // not for dense segmentations (not shown, and O(n²))
+  for (let a = 0; a < P.length; a++) { let best = Infinity; for (let b = 0; b < P.length; b++) if (a !== b) { const d = (P[a][0] - P[b][0]) ** 2 + (P[a][1] - P[b][1]) ** 2 + (P[a][2] - P[b][2]) ** 2; if (d < best) best = d; } objs[a].nn = Math.sqrt(best); }
 
   progress(`Building surfaces for ${objs.length} objects…`);
-  const mesh = meshes(lab, shape, voxel, objs);
-  post('done', { labels: lab, objs, seeds, thr, fg, mesh, diameter: split ? diameter : null, minVol }, [lab.buffer, mesh.pos.buffer, mesh.idx.buffer, mesh.oid.buffer]);
+  if (multi && objs.length > MAX_SURF) { progress(''); return { objs, mesh: { pos: new Float32Array(0), idx: new Uint32Array(0), oid: new Float32Array(0), triangles: 0, skipped: true } }; }
+  return { objs, mesh: (multi ? meshesAll : meshes)(lab, shape, voxel, objs) };
 }
 
 // naive surface nets per object (on its own bounding box), lightly smoothed; area summed in µm²
@@ -244,4 +259,68 @@ function meshes(lab, [Z, Y, X], voxel, objs) {
     nv += nvo; total += tri.length / 3;
   }
   return { pos: Float32Array.from(P), idx: Uint32Array.from(I), oid: Float32Array.from(O), triangles: total };
+}
+
+// The same surfaces for many touching objects in one pass (dense EM segmentations, where neurites span the whole box
+// and a pass per object would be too slow). Cells sit between 8 voxel centres; outside the box counts as background,
+// so objects cut by the box are closed there. Each object present in a cell gets its own vertex in that cell.
+function meshesAll(lab, [Z, Y, X], voxel, objs) {
+  const at = (z, y, x) => (z < 0 || y < 0 || x < 0 || z >= Z || y >= Y || x >= X ? 0 : lab[(z * Y + y) * X + x]);
+  const CZ = Z + 1, CY = Y + 1, CX = X + 1, first = new Int32Array(CZ * CY * CX), count = new Uint8Array(CZ * CY * CX);
+  let vp = new Float32Array(1 << 20), vl = new Int32Array(1 << 18), nv = 0;
+  const grow = () => { const a = new Float32Array(vp.length * 2); a.set(vp); vp = a; const b = new Int32Array(vl.length * 2); b.set(vl); vl = b; };
+  const l = new Int32Array(8), seen = new Int32Array(8);
+  for (let cz = 0, ci = 0; cz < CZ; cz++) for (let cy = 0; cy < CY; cy++) for (let cx = 0; cx < CX; cx++, ci++) {
+    let same = true;
+    for (let c = 0; c < 8; c++) { l[c] = at(cz - 1 + (c >> 2), cy - 1 + ((c >> 1) & 1), cx - 1 + (c & 1)); if (l[c] !== l[0]) same = false; }
+    first[ci] = nv; if (same) continue;
+    let ns = 0;
+    for (let c = 0; c < 8; c++) {
+      const L = l[c]; if (!L) continue; let dup = false; for (let j = 0; j < ns; j++) if (seen[j] === L) dup = true; if (dup) continue; seen[ns++] = L;
+      let k = 0, az = 0, ay = 0, ax = 0;
+      for (let a = 0; a < 8; a++) for (let d = 1; d <= 4; d <<= 1) { if (a & d) continue; const b = a | d; if ((l[a] === L) !== (l[b] === L)) { az += (a >> 2) + (b >> 2); ay += ((a >> 1) & 1) + ((b >> 1) & 1); ax += (a & 1) + (b & 1); k += 2; } }
+      if (3 * nv + 3 > vp.length || nv + 1 > vl.length) grow();
+      vp[3 * nv] = cz - 1 + az / k; vp[3 * nv + 1] = cy - 1 + ay / k; vp[3 * nv + 2] = cx - 1 + ax / k; vl[nv] = L; nv++;
+    }
+    count[ci] = ns;
+  }
+  const vert = (cz, cy, cx, L) => { const ci = (cz * CY + cy) * CX + cx, f = first[ci]; for (let j = f; j < f + count[ci]; j++) if (vl[j] === L) return j; return -1; };
+  let tri = new Uint32Array(1 << 20), nt = 0; const put = (a, b, c) => { if (nt + 3 > tri.length) { const t = new Uint32Array(tri.length * 2); t.set(tri); tri = t; } tri[nt++] = a; tri[nt++] = b; tri[nt++] = c; };
+  const quad = (L, p, d, fwd) => { // the 4 cells around the voxel edge from p along axis d, in cell coordinates (+1)
+    const u = (d + 1) % 3, w = (d + 2) % 3, c0 = [p[0] + 1, p[1] + 1, p[2] + 1], c1 = [...c0], c2 = [...c0], c3 = [...c0]; c1[u]--; c2[u]--; c2[w]--; c3[w]--;
+    const v0 = vert(c0[0], c0[1], c0[2], L), v1 = vert(c1[0], c1[1], c1[2], L), v2 = vert(c2[0], c2[1], c2[2], L), v3 = vert(c3[0], c3[1], c3[2], L);
+    if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0) return;
+    if (fwd) { put(v0, v1, v2); put(v0, v2, v3); } else { put(v0, v2, v1); put(v0, v3, v2); }
+  };
+  const N = [Z, Y, X], p = [0, 0, 0];
+  for (let d = 0; d < 3; d++) {
+    const u = (d + 1) % 3, w = (d + 2) % 3;
+    for (let i = -1; i < N[d]; i++) for (let j = 0; j < N[u]; j++) for (let k = 0; k < N[w]; k++) {
+      p[d] = i; p[u] = j; p[w] = k; const a = at(p[0], p[1], p[2]); p[d] = i + 1; const b = at(p[0], p[1], p[2]); p[d] = i;
+      if (a === b) continue;
+      if (a) quad(a, p, d, true); if (b) quad(b, p, d, false);
+    }
+  }
+  // smooth (Laplacian, 3 passes, neighbours along triangle edges)
+  let pos = vp.subarray(0, 3 * nv); const acc = new Float64Array(3 * nv), deg = new Float64Array(nv);
+  for (let it = 0; it < 3; it++) {
+    acc.fill(0); deg.fill(0);
+    for (let t = 0; t < nt; t += 3) for (let e = 0; e < 3; e++) { const a = tri[t + e], b = tri[t + ((e + 1) % 3)]; for (let q = 0; q < 3; q++) { acc[3 * a + q] += pos[3 * b + q]; acc[3 * b + q] += pos[3 * a + q]; } deg[a]++; deg[b]++; }
+    const np = new Float32Array(3 * nv); for (let i = 0; i < nv; i++) for (let q = 0; q < 3; q++) np[3 * i + q] = deg[i] ? 0.5 * pos[3 * i + q] + (0.5 * acc[3 * i + q]) / deg[i] : pos[3 * i + q];
+    pos = np;
+  }
+  // area and enclosed volume per object (µm), triangles grouped by object
+  const maxId = objs.length, area = new Float64Array(maxId + 1), mvol = new Float64Array(maxId + 1), tcount = new Int32Array(maxId + 2);
+  for (let t = 0; t < nt; t += 3) {
+    const A = tri[t] * 3, B = tri[t + 1] * 3, C = tri[t + 2] * 3, id = vl[tri[t]];
+    const u0 = (pos[B] - pos[A]) * voxel[0], u1 = (pos[B + 1] - pos[A + 1]) * voxel[1], u2 = (pos[B + 2] - pos[A + 2]) * voxel[2];
+    const v0 = (pos[C] - pos[A]) * voxel[0], v1 = (pos[C + 1] - pos[A + 1]) * voxel[1], v2 = (pos[C + 2] - pos[A + 2]) * voxel[2];
+    const n0 = u1 * v2 - u2 * v1, n1 = u2 * v0 - u0 * v2, n2 = u0 * v1 - u1 * v0;
+    area[id] += 0.5 * Math.hypot(n0, n1, n2); mvol[id] += (pos[A] * voxel[0] * n0 + pos[A + 1] * voxel[1] * n1 + pos[A + 2] * voxel[2] * n2) / 6; tcount[id + 1] += 3;
+  }
+  for (const o of objs) { o.area = area[o.id]; o.meshVol = Math.abs(mvol[o.id]); }
+  for (let i = 1; i < tcount.length; i++) tcount[i] += tcount[i - 1];
+  const idx = new Uint32Array(nt), fill = tcount.slice(); for (let t = 0; t < nt; t += 3) { const id = vl[tri[t]], o = fill[id]; idx[o] = tri[t]; idx[o + 1] = tri[t + 1]; idx[o + 2] = tri[t + 2]; fill[id] += 3; }
+  const oid = new Float32Array(nv); for (let i = 0; i < nv; i++) oid[i] = vl[i];
+  return { pos: Float32Array.from(pos), idx, oid, triangles: nt / 3 };
 }

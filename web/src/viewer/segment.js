@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { toCSV, download } from './measure.js';
 import { labelTiff } from './labeltiff.js';
+import { openSegmentation } from './precomputed.js';
 
 const golden = (id) => { const h = (id * 0.6180339887) % 1, s = 0.62, l = 0.58, a = s * Math.min(l, 1 - l), f = (k) => { const t = (k + h * 12) % 12; return l - a * Math.max(-1, Math.min(t - 3, 9 - t, 1)); }; return [f(0), f(8), f(4)]; };
 
 export function createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross, onChange = () => {} }) {
   const worker = new Worker(new URL('./seg.worker.js', import.meta.url), { type: 'module' });
-  const G = { field: null, thr: null, range: null, res: null, sel: null, sort: ['volume', -1], busy: false, mesh: null };
+  const G = { field: null, thr: null, range: null, res: null, sel: null, sort: ['volume', -1], busy: false, mesh: null, layer: null };
   scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.5)); const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(1, 2, 3); scene.add(dl);
   const colorOf = (id) => golden(id).map((v) => Math.round(v * 255));
 
@@ -32,7 +33,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
   function showThr() { $('segThrL').textContent = fmtN(G.thr); }
 
   function setup() { // after a dataset or level loads
-    clear(); G.field = null; G.thr = null; G.autoNext = true;
+    const relayer = G.layer?.on; clear(); G.field = null; G.thr = null; G.autoNext = true;
     const cs = chans(); $('segCh').innerHTML = cs.map((c, i) => `<option value="${i}">${c.label}</option>`).join('');
     const g = S.geo, ext = Math.min(...g.shape.map((n, i) => (n > 1 ? n * g.voxel[i] : Infinity))), minV = Math.min(...g.voxel.filter((v, i) => g.shape[i] > 1));
     if (!G.userSmooth) $('segSmooth').value = +minV.toPrecision(2);
@@ -40,14 +41,33 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     if (!G.userMin) { $('segMin').value = ''; $('segMin').placeholder = 'auto'; }
     document.querySelectorAll('.segUnit').forEach((el) => (el.textContent = unit()));
     $('segBox').classList.remove('hidden');
+    $('layerBox').classList.toggle('hidden', !S.img?.setRegion);
+    if (relayer && S.img?.setRegion) loadLayer(); // a new box or level: read its labels too
   }
+
+  // ---------- the dataset's own segmentation ----------
+  async function loadLayer() {
+    const url = $('layerUrl').value.trim(); if (!url || !S.geo) { if (!url) toast('Paste the address of a segmentation layer first.'); return; }
+    const id = S.loadId, geo = S.geo; G.busy = true;
+    try {
+      if (!G.layer || G.layer.url !== url) { status('Reading segmentation metadata…'); G.layer = { url, sg: await openSegmentation(url) }; }
+      G.layer.on = true; S.segUrl = url; $('layerNote').textContent = 'Reading labels for this box…'; onChange();
+      const r = await G.layer.sg.labelsFor(geo, (k, n) => status(`Reading labels · chunk ${k}/${n}`));
+      if (id !== S.loadId || geo !== S.geo) return; // another box was loaded meanwhile
+      Object.assign(G.layer, { ids: r.ids, scale: r.scale, res: r.res, resampled: r.resampled });
+      const cs = chans(); status('Measuring segments…');
+      G.chOrder = cs.map((_, i) => i); G.params = { c: 0, imported: true };
+      worker.postMessage({ cmd: 'labels', labels: r.labels, raw: cs[0].raw, extra: cs.slice(1).map((c) => c.raw), shape: geo.shape, voxel: geo.voxel }, [r.labels.buffer]);
+    } catch (e) { G.busy = false; status(''); console.error(e); toast('Could not read the segmentation: ' + e.message, 8000); if (G.layer && !G.layer.ids) G.layer = null; }
+  }
+  const segIdOf = (o) => o?.segId;
   function preview() {
     if (!S.geo) return; const p = params(), ch = chans()[p.c]; if (!ch) return;
     G.busy = true; status('Smoothing…');
     worker.postMessage({ cmd: 'preview', raw: ch.raw, shape: S.geo.shape, voxel: S.geo.voxel, sigma: p.sigma, key: key(p) });
   }
   function run() {
-    if (!S.geo) return; const p = params(), cs = chans();
+    if (!S.geo) return; const p = params(), cs = chans(); if (G.layer) G.layer.on = false;
     if (G.field == null || G.fieldKey !== key(p)) { G.fieldKey = key(p); G.pendingRun = true; preview(); return; }
     status('Segmenting…');
     worker.postMessage({ cmd: 'run', raw: cs[p.c].raw, extra: cs.filter((_, i) => i !== p.c).map((c) => c.raw), shape: S.geo.shape, voxel: S.geo.voxel,
@@ -58,6 +78,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
   function showResult(m) {
     disposeMesh();
     const g = S.geo, [Z, Y, X] = g.shape, objs = m.objs, vv = g.voxel;
+    if (m.imported && G.layer?.ids) objs.forEach((o) => (o.segId = String(G.layer.ids[o.src])));
     objs.forEach((o) => { o.eqd = Math.cbrt((6 * o.volume) / Math.PI); o.sph = o.area > 0 ? Math.min(1, (Math.cbrt(Math.PI) * (6 * (o.meshVol || o.volume)) ** (2 / 3)) / o.area) : NaN; /* area and volume of the same smoothed surface */ });
     G.res = { ...m, objs, byId: new Map(objs.map((o) => [o.id, o])) };
     G.params.diameter = m.diameter; G.params.minVol = m.minVol; // what was actually used (auto values filled in)
@@ -72,9 +93,19 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     geo.setAttribute('oid', new THREE.BufferAttribute(m.mesh.oid, 1)); geo.setIndex(new THREE.BufferAttribute(m.mesh.idx, 1)); geo.computeVertexNormals();
     G.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide, transparent: +$('segOp').value < 1, opacity: +$('segOp').value }));
     G.mesh.visible = $('segShow').checked; vol.mesh.add(G.mesh); G.baseCol = col.slice();
+    G.tris = new Map(); { const ix = m.mesh.idx, oid = m.mesh.oid; for (let t = 0; t < ix.length; t += 3) { const id = oid[ix[t]], r = G.tris.get(id); if (r) r[1] = t + 3; else G.tris.set(id, [t, t + 3]); } } // triangles are grouped by object
     slices.setOverlay({ labels: m.labels, color: colorOf, sel: null });
     const v = objs.map((o) => o.volume).sort((a, b) => a - b), q = (f) => v[Math.min(v.length - 1, Math.floor(f * (v.length - 1)))];
     const n = Z * Y * X;
+    if (m.imported) {
+      const L = G.layer, rnm = L.res.map((v) => +(v * 1000).toFixed(1)).join(' × ');
+      $('segSum').innerHTML = `<b>${objs.length.toLocaleString()}</b> segments in this box · ${objs.filter((o) => o.edge).length.toLocaleString()} cut by its edge${m.mesh.skipped ? ' · too many to draw as surfaces; they are shown on the slices. Load a smaller box for 3D.' : ''}`;
+      $('layerNote').textContent = `${L.sg.name} · scale ${rnm} nm${L.resampled ? ', nearest-neighbour sampled onto the image grid' : ', same grid as the image'}`;
+      $('segRes').classList.toggle('hidden', !objs.length); onChange();
+      $('segNote').textContent = `Labels from the dataset's segmentation (${L.sg.name}, scale ${rnm} nm), read unchanged${L.resampled ? ' and sampled at each image voxel centre' : ''}. Voxel counts and volumes are for the part of each segment inside this box (level ${S.L}); segments marked ◧ continue outside it. Surfaces are built from these voxels and smoothed for display, so they are coarser than the dataset's own meshes; their area is an estimate.${m.mesh.triangles > 3e6 ? ' Many triangles: the 3D view may be slow.' : ''}`;
+      table(); return;
+    }
+    $('layerNote').textContent = '';
     $('segSum').innerHTML = objs.length ? `<b>${objs.length.toLocaleString()}</b> objects${m.seeds ? ` (split from ${m.seeds.toLocaleString()} centres)` : ''} · median volume <b>${fmtN(q(0.5))}</b> ${unit()}³ (middle half ${fmtN(q(0.25))}–${fmtN(q(0.75))}) · ${(100 * m.fg / n).toFixed(1)}% of voxels above threshold`
       : 'No objects. Lower the threshold or the minimum size.';
     $('segRes').classList.toggle('hidden', !objs.length); onChange();
@@ -82,16 +113,17 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     table();
   }
   function table() {
-    if (!G.res) return; const [k, dir] = G.sort, cs = chans(), main = cs[G.params.c];
+    if (!G.res) return; const [k, dir] = G.sort, cs = chans(), main = cs[G.params.c], imp = !!G.params.imported;
     const val = (o) => (k === 'mean' ? o.mean[0] : o[k]);
     const rows = [...G.res.objs].sort((a, b) => dir * (val(a) - val(b))).slice(0, 400);
     const th = (key, label) => `<th data-k="${key}" class="${G.sort[0] === key ? 'on' : ''}">${label}${G.sort[0] === key ? (dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
-    $('segTable').innerHTML = `<table><thead><tr>${th('id', '#')}${th('volume', `Volume ${unit()}³`)}${th('eqd', `Diam. ${unit()}`)}${th('mean', `Mean ${main.label}`)}${th('nn', `Nearest ${unit()}`)}</tr></thead><tbody>${rows.map((o) => {
-      const c = colorOf(o.id); return `<tr data-id="${o.id}" class="${o.id === G.sel ? 'sel' : ''}"><td><i style="background:rgb(${c})"></i>${o.id}${o.edge ? '<span class="edge" title="Touches the edge of the image: may be cut off">◧</span>' : ''}</td><td>${fmtN(o.volume)}</td><td>${fmtN(o.eqd)}</td><td>${fmtN(o.mean[0])}</td><td>${fmtN(o.nn)}</td></tr>`;
+    $('segTable').innerHTML = `<table><thead><tr>${th('id', G.params?.imported ? 'Segment ID' : '#')}${th('volume', `Volume ${unit()}³`)}${imp ? '' : th('eqd', `Diam. ${unit()}`)}${th('mean', `Mean ${main.label}`)}${imp ? '' : th('nn', `Nearest ${unit()}`)}</tr></thead><tbody>${rows.map((o) => {
+      const c = colorOf(o.id); return `<tr data-id="${o.id}" class="${o.id === G.sel ? 'sel' : ''}"><td class="${o.segId ? 'sid' : ''}"><i style="background:rgb(${c})"></i>${o.segId ?? o.id}${o.edge ? '<span class="edge" title="Touches the edge of the image: may be cut off">◧</span>' : ''}</td><td>${fmtN(o.volume)}</td>${imp ? '' : `<td>${fmtN(o.eqd)}</td>`}<td>${fmtN(o.mean[0])}</td>${imp ? '' : `<td>${fmtN(o.nn)}</td>`}</tr>`;
     }).join('')}</tbody></table>${G.res.objs.length > 400 ? `<p class="dim">Showing 400 of ${G.res.objs.length.toLocaleString()}; the CSV has all of them.</p>` : ''}`;
   }
-  function select(id, from3D) {
+  function select(id, from3D, jump = true) {
     G.sel = id; if (!G.res) return;
+    isolate();
     const o = G.res.byId.get(id);
     if (G.mesh) { // brighten the selected object, dim the rest
       const c = G.mesh.geometry.attributes.color, oid = G.mesh.geometry.attributes.oid.array;
@@ -100,14 +132,23 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     }
     slices.setOverlay({ labels: G.res.labels, color: colorOf, sel: id });
     table(); detail(o);
-    if (o) { const p = o.centroid.map((v, i) => Math.min(S.geo.shape[i] - 1, Math.round(v))); onCross(p); const row = $('segTable').querySelector(`tr[data-id="${id}"]`); if (row && from3D) row.scrollIntoView({ block: 'nearest' }); }
+    if (o && jump) { const p = o.centroid.map((v, i) => Math.min(S.geo.shape[i] - 1, Math.round(v))); onCross(p); const row = $('segTable').querySelector(`tr[data-id="${id}"]`); if (row && from3D) row.scrollIntoView({ block: 'nearest' }); }
   }
+  function isolate() {
+    if (!G.mesh) return; const r = $('segOnly').checked && G.sel != null ? G.tris.get(G.sel) : null;
+    if (r) G.mesh.geometry.setDrawRange(r[0], r[1] - r[0]); else G.mesh.geometry.setDrawRange(0, Infinity);
+  }
+  function pickVoxel(p) { // a click on a slice: select the object under it
+    if (!G.res) return; const g = S.geo.shape, id = G.res.labels[(p[0] * g[1] + p[1]) * g[2] + p[2]];
+    select(id || null, true, false);
+  }
+  function idAt(p) { if (!G.res || !S.geo) return null; const g = S.geo.shape, id = G.res.labels[(p[0] * g[1] + p[1]) * g[2] + p[2]]; const o = id && G.res.byId.get(id); return o ? (o.segId ? `segment ${o.segId}` : `object ${o.id}`) : null; }
   function detail(o) {
     if (!o) { $('segDetail').innerHTML = ''; return; }
     const g = S.geo, cs = chans(), pos = o.centroid.map((v, i) => g.origin[i] + v * g.voxel[i]), names = G.chOrder.map((i) => cs[i].label);
-    $('segDetail').innerHTML = `<b>Object ${o.id}</b>${o.edge ? ' <span class="dim">· touches the image edge</span>' : ''}<br>
+    $('segDetail').innerHTML = `${o.segId ? `<b>Segment <span class="segId">${o.segId}</span></b>${o.edge ? ' <span class="dim">· continues outside this box</span>' : ''}` : `<b>Object ${o.id}</b>${o.edge ? ' <span class="dim">· touches the image edge</span>' : ''}`}<br>
       centre ${pos.slice().reverse().map((v) => fmtN(v)).join(', ')} ${unit()} · ${o.voxels.toLocaleString()} voxels<br>
-      volume <b>${fmtN(o.volume)}</b> ${unit()}³ · diameter ${fmtN(o.eqd)} ${unit()} (sphere of equal volume) · surface ≈ ${fmtN(o.area)} ${unit()}² · sphericity ${o.sph.toFixed(2)}<br>
+      ${o.segId ? `volume in this box <b>${fmtN(o.volume)}</b> ${unit()}³ · surface ≈ ${fmtN(o.area)} ${unit()}²` : `volume <b>${fmtN(o.volume)}</b> ${unit()}³ · diameter ${fmtN(o.eqd)} ${unit()} (sphere of equal volume) · surface ≈ ${fmtN(o.area)} ${unit()}² · sphericity ${o.sph.toFixed(2)}`}<br>
       ${names.map((nm, j) => `${nm}: mean <b>${fmtN(o.mean[j])}</b> · max ${fmtN(o.max[j])} · sum ${fmtN(o.sum[j])}`).join('<br>')}`;
   }
   function pick(ndc) {
@@ -117,11 +158,16 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     select(G.mesh.geometry.attributes.oid.array[hit.face.a], true); return true;
   }
   function disposeMesh() { if (G.mesh) { vol.mesh.remove(G.mesh); G.mesh.geometry.dispose(); G.mesh.material.dispose(); G.mesh = null; } }
-  function clear() { disposeMesh(); G.res = null; G.sel = null; $('segRes').classList.add('hidden'); $('segSum').textContent = ''; $('segDetail').innerHTML = ''; slices.setOverlay(null); vol.mesh.material.visible = true; $('segVol').checked = true; onChange(); }
+  function clear() { disposeMesh(); if (G.layer) G.layer.on = false; G.res = null; G.sel = null; $('segRes').classList.add('hidden'); $('segSum').textContent = ''; $('segDetail').innerHTML = ''; slices.setOverlay(null); vol.mesh.material.visible = true; $('segVol').checked = true; onChange(); }
 
   // ---------- exports ----------
   function csv() {
     if (!G.res) return; const g = S.geo, u = unit(), cs = chans(), names = G.chOrder.map((i) => cs[i].label), vx = g.voxel.slice().reverse().map((v) => +v.toPrecision(6)).join('x'), p = G.params;
+    if (p.imported) {
+      const L = G.layer, rows = [['dataset', 'segmentation', 'segmentation_scale_nm', 'level', `voxel_xyz_${u}`, 'id', 'segment_id', `x_${u}`, `y_${u}`, `z_${u}`, 'voxels_in_box', `volume_in_box_${u}3`, `surface_area_est_${u}2`, 'cut_by_box', ...names.flatMap((nm) => [`mean_${nm}`])]];
+      for (const o of G.res.objs) { const pos = o.centroid.map((v, i) => g.origin[i] + v * g.voxel[i]); rows.push([S.img.name, L.sg.name, L.res.map((v) => +(v * 1000).toFixed(2)).join('x'), S.L, vx, o.id, o.segId, pos[2], pos[1], pos[0], o.voxels, o.volume, o.area, o.edge ? 1 : 0, ...names.map((_, j) => o.mean[j])]); }
+      download(`${fileBase()}_segments.csv`, toCSV(rows)); return;
+    }
     const rows = [['dataset', 'level', `voxel_xyz_${u}`, 'id', `x_${u}`, `y_${u}`, `z_${u}`, 'voxels', `volume_${u}3`, `equiv_diameter_${u}`, `surface_area_est_${u}2`, 'sphericity_est', `nearest_neighbour_${u}`, 'touches_edge',
       ...names.flatMap((nm) => [`mean_${nm}`, `sum_${nm}`, `max_${nm}`]), 'threshold', 'threshold_channel', `smoothing_sigma_${u}`, 'split', `split_diameter_${u}`, `min_volume_${u}3`]];
     for (const o of G.res.objs) {
@@ -135,7 +181,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     if (!G.mesh) return; const g = S.geo, pos = G.res.mesh.pos, idx = G.res.mesh.idx, oid = G.res.mesh.oid, out = [`# Neuron Lab Viewer surfaces · ${S.img.name} · units ${unit()} · ${G.res.objs.length} objects`];
     for (let i = 0; i < pos.length; i += 3) out.push(`v ${+(g.origin[2] + pos[i + 2] * g.voxel[2]).toFixed(4)} ${+(g.origin[1] + pos[i + 1] * g.voxel[1]).toFixed(4)} ${+(g.origin[0] + pos[i] * g.voxel[0]).toFixed(4)}`);
     let cur = -1;
-    for (let t = 0; t < idx.length; t += 3) { const id = oid[idx[t]]; if (id !== cur) { out.push(`o object_${id}`); cur = id; } out.push(`f ${idx[t] + 1} ${idx[t + 1] + 1} ${idx[t + 2] + 1}`); }
+    for (let t = 0; t < idx.length; t += 3) { const id = oid[idx[t]]; if (id !== cur) { const sid = G.res.byId.get(id)?.segId; out.push(sid ? `o segment_${sid}` : `o object_${id}`); cur = id; } out.push(`f ${idx[t] + 1} ${idx[t + 1] + 1} ${idx[t + 2] + 1}`); }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/plain' })); a.download = `${fileBase()}_surfaces.obj`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
@@ -147,6 +193,8 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
   $('segDiam').onchange = (e) => (G.userDiam = e.target.value.trim() !== ''); $('segMin').onchange = (e) => (G.userMin = e.target.value.trim() !== '');
   $('segPrev').onclick = () => { G.fieldKey = key(params()); clear(); preview(); };
   $('segRun').onclick = run;
+  $('layerLoad').onclick = loadLayer; $('layerUrl').onkeydown = (e) => e.key === 'Enter' && loadLayer();
+  $('segOnly').onchange = isolate;
   $('segShow').onchange = (e) => G.mesh && (G.mesh.visible = e.target.checked);
   $('segVol').onchange = (e) => (vol.mesh.material.visible = e.target.checked);
   $('segOp').oninput = (e) => { if (!G.mesh) return; const v = +e.target.value; G.mesh.material.opacity = v; G.mesh.material.transparent = v < 1; G.mesh.material.needsUpdate = true; };
@@ -162,5 +210,5 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     const h = e.target.closest('th'); if (h) { const k = h.dataset.k; G.sort = [k, G.sort[0] === k ? -G.sort[1] : -1]; table(); return; }
     const r = e.target.closest('tr[data-id]'); if (r) select(+r.dataset.id === G.sel ? null : +r.dataset.id);
   };
-  return { setup, clear, pick, select, G };
+  return { setup, clear, pick, select, pickVoxel, idAt, loadLayer, G };
 }
