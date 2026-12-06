@@ -128,6 +128,13 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   (2.10 M), an H01 box at 8 × 8 × 33 nm (1.05 M), a 24 nm grid sampled from the 16 nm MICrONS scale, and a hemibrain
   box hanging off the volume's edge: every voxel's ID identical. The viewer's own CSV for the MICrONS box gives the
   same voxel count and ID sum.
+- Whole-cell meshes: for a selected segment, "Load whole-cell mesh" reads the dataset's own surface mesh
+  (`neuroglancer_multilod_draco`, sharded; Draco decoded in the browser with three.js's decoder) at the finest level of
+  detail under ~6 MB (other levels in the menu) and places it in the same coordinates as the loaded box, which is
+  outlined and ringed in yellow. "Box view" / "Whole cell" switch the camera; "Mesh OBJ" saves it in µm. Checked against
+  CloudVolume `mesh.get`: MICrONS segment 864691135502028213 at LOD 0 (979,588 vertices, 1,926,490 triangles) and
+  LOD 2, and hemibrain body 5813059915 at LOD 1 (1,240,307 triangles): same vertex and triangle counts, bounding box
+  and mean vertex position.
 - Tested on: marmoset neurons, layer 1 axons, carp CT (OME-Zarr Open SciVis, v0.5 sharded), HeLa FIB-SEM
   (OpenOrganelle, v0.4 blosc), and a local 2-channel uint16 folder made by `scripts/make_test_omezarr.py`.
 - Measure (keys I / P / L / S): Inspect (click a slice or the 3D view; in 3D it picks the brightest voxel along the ray in

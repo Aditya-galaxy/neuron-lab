@@ -3,11 +3,12 @@
 import * as THREE from 'three';
 import { toCSV, download } from './measure.js';
 import { labelTiff } from './labeltiff.js';
-import { openSegmentation } from './precomputed.js';
+import { openSegmentation, openMeshes } from './precomputed.js';
+import { loadCellMesh, cellGeometry, cellObj, boxOutline, boxMarker } from './cellmesh.js';
 
 const golden = (id) => { const h = (id * 0.6180339887) % 1, s = 0.62, l = 0.58, a = s * Math.min(l, 1 - l), f = (k) => { const t = (k + h * 12) % 12; return l - a * Math.max(-1, Math.min(t - 3, 9 - t, 1)); }; return [f(0), f(8), f(4)]; };
 
-export function createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross, onChange = () => {} }) {
+export function createSegmenter({ S, vol, slices, scene, camera, controls, $, toast, status, liveChans, unit, fmtN, fileBase, onCross, onChange = () => {} }) {
   const worker = new Worker(new URL('./seg.worker.js', import.meta.url), { type: 'module' });
   const G = { field: null, thr: null, range: null, res: null, sel: null, sort: ['volume', -1], busy: false, mesh: null, layer: null };
   scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.5)); const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(1, 2, 3); scene.add(dl);
@@ -33,7 +34,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
   function showThr() { $('segThrL').textContent = fmtN(G.thr); }
 
   function setup() { // after a dataset or level loads
-    const relayer = G.layer?.on; clear(); G.field = null; G.thr = null; G.autoNext = true;
+    const relayer = G.layer?.on, cell = G.cell; clear(); if (cell && G.layer) { G.cell = cell; placeCell(); } G.field = null; G.thr = null; G.autoNext = true;
     const cs = chans(); $('segCh').innerHTML = cs.map((c, i) => `<option value="${i}">${c.label}</option>`).join('');
     const g = S.geo, ext = Math.min(...g.shape.map((n, i) => (n > 1 ? n * g.voxel[i] : Infinity))), minV = Math.min(...g.voxel.filter((v, i) => g.shape[i] > 1));
     if (!G.userSmooth) $('segSmooth').value = +minV.toPrecision(2);
@@ -149,8 +150,63 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     $('segDetail').innerHTML = `${o.segId ? `<b>Segment <span class="segId">${o.segId}</span></b>${o.edge ? ' <span class="dim">· continues outside this box</span>' : ''}` : `<b>Object ${o.id}</b>${o.edge ? ' <span class="dim">· touches the image edge</span>' : ''}`}<br>
       centre ${pos.slice().reverse().map((v) => fmtN(v)).join(', ')} ${unit()} · ${o.voxels.toLocaleString()} voxels<br>
       ${o.segId ? `volume in this box <b>${fmtN(o.volume)}</b> ${unit()}³ · surface ≈ ${fmtN(o.area)} ${unit()}²` : `volume <b>${fmtN(o.volume)}</b> ${unit()}³ · diameter ${fmtN(o.eqd)} ${unit()} (sphere of equal volume) · surface ≈ ${fmtN(o.area)} ${unit()}² · sphericity ${o.sph.toFixed(2)}`}<br>
-      ${names.map((nm, j) => `${nm}: mean <b>${fmtN(o.mean[j])}</b> · max ${fmtN(o.max[j])} · sum ${fmtN(o.sum[j])}`).join('<br>')}`;
+      ${names.map((nm, j) => `${nm}: mean <b>${fmtN(o.mean[j])}</b> · max ${fmtN(o.max[j])} · sum ${fmtN(o.sum[j])}`).join('<br>')}${o.segId && G.layer?.sg.hasMeshes ? cellPanel(o) : ''}`;
   }
+
+  // ---------- the dataset's own mesh of the selected segment (whole cell, beyond the box) ----------
+  function cellPanel(o) {
+    const c = G.cell;
+    if (!c || c.segId !== o.segId) return `<div class="segBtns"><button class="cellLoad" title="The dataset's own surface mesh of this whole segment, placed around the loaded box">Load whole-cell mesh</button></div>`;
+    const ext = c.ext.map((v) => fmtN(v)).join(' × ');
+    return `<div class="cellInfo">Dataset mesh: ${c.cm.triangles.toLocaleString()} triangles · extent ${ext} µm (x × y × z)
+      <div class="segBtns"><select class="cellLod" title="Level of detail (0 = finest)">${c.man.lods.map((l, k) => `<option value="${k}" ${k === c.lod ? 'selected' : ''}>LOD ${k} · ${(l.bytes / 1e6).toFixed(1)} MB</option>`).join('')}</select>
+      <button class="cellView">${c.view === 'cell' ? 'Box view' : 'Whole cell'}</button><button class="cellObj" title="This mesh in µm">Mesh OBJ</button><button class="cellDrop">Remove</button></div></div>`;
+  }
+  async function loadCell(o, lod) {
+    const L = G.layer; if (!L || !o?.segId) return;
+    try {
+      status('Reading mesh…');
+      if (!L.meshes) L.meshes = await openMeshes(L.sg.url, L.sg.info.mesh);
+      const man = G.cell?.segId === o.segId ? G.cell.man : await L.meshes.manifest(o.segId);
+      if (!man) { status(''); toast('The dataset has no mesh for this segment.'); return; }
+      if (lod == null) { lod = man.lods.findIndex((l) => l.bytes > 0 && l.bytes <= 6e6); if (lod < 0) lod = man.lods.length - 1; } // finest level under ~6 MB
+      const cm = await loadCellMesh(L.meshes, man, lod, status);
+      let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < cm.pos.length; i += 3) for (let d = 0; d < 3; d++) { const v = cm.pos[i + d] / 1000; if (v < lo[d]) lo[d] = v; if (v > hi[d]) hi[d] = v; }
+      const view = G.cell?.segId === o.segId ? G.cell.view : 'cell';
+      dropCell(); G.cell = { segId: o.segId, oid: o.id, man, lod, cm, view, ext: hi.map((v, d) => v - lo[d]) };
+      placeCell(); status('');
+      if (view === 'cell') frame('cell');
+      $('segOnly').checked = true; isolate(); detail(o);
+    } catch (e) { status(''); console.error(e); toast('Could not read the mesh: ' + e.message, 8000); }
+  }
+  function placeCell() {
+    const c = G.cell; if (!c || !S.geo) return;
+    const col = new THREE.Color(...golden(c.oid));
+    c.mesh = new THREE.Mesh(cellGeometry(c.cm, S.geo), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }));
+    vol.mesh.add(c.mesh); c.outline = boxOutline(); vol.mesh.add(c.outline);
+    c.marker = boxMarker(); vol.mesh.updateMatrixWorld(true); vol.mesh.getWorldPosition(c.marker.position); scene.add(c.marker);
+  }
+  function dropCell() { const c = G.cell; if (c?.mesh) { vol.mesh.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); } if (c?.outline) { vol.mesh.remove(c.outline); c.outline.geometry.dispose(); } if (c?.marker) { scene.remove(c.marker); c.marker.material.map.dispose(); c.marker.material.dispose(); } G.cell = null; }
+  function frame(what) {
+    if (G.cell?.marker) G.cell.marker.visible = what === 'cell';
+    let box;
+    if (what === 'cell' && G.cell?.mesh) box = new THREE.Box3().setFromObject(G.cell.mesh);
+    else { const g = vol.mesh.geometry; if (!g.boundingBox) g.computeBoundingBox(); box = g.boundingBox.clone().applyMatrix4(vol.mesh.matrixWorld); }
+    const c = box.getCenter(new THREE.Vector3()), r = Math.max(1e-3, box.getSize(new THREE.Vector3()).length() / 2);
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    const fv = (camera.fov * Math.PI) / 180, fh = 2 * Math.atan(Math.tan(fv / 2) * camera.aspect), d = (1.08 * r) / Math.sin(Math.min(fv, fh) / 2); // fit the narrower side
+    controls.target.copy(c); camera.position.copy(c).addScaledVector(dir, d);
+    camera.near = Math.min(0.005, r / 500); camera.far = Math.max(100, r * 40); camera.updateProjectionMatrix();
+  }
+  $('segDetail').onclick = (e) => {
+    const o = G.res?.byId.get(G.sel); if (!o) return;
+    if (e.target.closest('.cellLoad')) loadCell(o);
+    if (e.target.closest('.cellView') && G.cell) { G.cell.view = G.cell.view === 'cell' ? 'box' : 'cell'; frame(G.cell.view); detail(o); }
+    if (e.target.closest('.cellObj') && G.cell) { const a = document.createElement('a'); a.href = URL.createObjectURL(cellObj(G.cell.cm, `${G.layer.sg.name} segment ${G.cell.segId} · LOD ${G.cell.lod}`)); a.download = `segment_${G.cell.segId}_lod${G.cell.lod}.obj`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+    if (e.target.closest('.cellDrop')) { dropCell(); frame('box'); detail(o); }
+  };
+  $('segDetail').onchange = (e) => { const o = G.res?.byId.get(G.sel); if (e.target.closest('.cellLod') && o) loadCell(o, +e.target.value); };
   function pick(ndc) {
     if (!G.mesh || !G.mesh.visible) return false;
     const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, camera);
@@ -158,7 +214,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     select(G.mesh.geometry.attributes.oid.array[hit.face.a], true); return true;
   }
   function disposeMesh() { if (G.mesh) { vol.mesh.remove(G.mesh); G.mesh.geometry.dispose(); G.mesh.material.dispose(); G.mesh = null; } }
-  function clear() { disposeMesh(); if (G.layer) G.layer.on = false; G.res = null; G.sel = null; $('segRes').classList.add('hidden'); $('segSum').textContent = ''; $('segDetail').innerHTML = ''; slices.setOverlay(null); vol.mesh.material.visible = true; $('segVol').checked = true; onChange(); }
+  function clear() { disposeMesh(); dropCell(); if (G.layer) G.layer.on = false; G.res = null; G.sel = null; $('segRes').classList.add('hidden'); $('segSum').textContent = ''; $('segDetail').innerHTML = ''; slices.setOverlay(null); vol.mesh.material.visible = true; $('segVol').checked = true; onChange(); }
 
   // ---------- exports ----------
   function csv() {

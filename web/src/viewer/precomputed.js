@@ -73,15 +73,21 @@ function shardReader(F, key, sh, onBytes) {
     })();
     cache.set(k, p); return p;
   }
-  return async (chunkId) => {
+  const locate = async (chunkId) => { // -> { name, start, size } in the shard file, or null
     const h = sh.hash === 'murmurhash3_x86_128' ? murmur3x86_128lo64(chunkId >> pre) : chunkId >> pre;
     const mini = Number(h & ((1n << mb) - 1n)), shard = (h >> mb) & ((1n << sb) - 1n);
-    const name = `${key}/${shard.toString(16).padStart(digits, '0')}.shard`;
+    const name = `${key ? key + '/' : ''}${shard.toString(16).padStart(digits, '0')}.shard`;
     const m = await minishard(name, mini); const loc = m?.get(chunkId); if (!loc) return null;
-    let b = await get(F, name, [idxBytes + loc[0], idxBytes + loc[0] + loc[1]], onBytes);
+    return { name, start: idxBytes + loc[0], size: loc[1] };
+  };
+  const read = async (chunkId) => {
+    const L = await locate(chunkId); if (!L) return null;
+    let b = await get(F, L.name, [L.start, L.start + L.size], onBytes);
     if (b && sh.data_encoding === 'gzip') b = await gunzip(b);
     return b;
   };
+  read.locate = locate;
+  return read;
 }
 
 async function decodeImage(bytes, type, w, h, nc) { // jpeg / png chunk -> channel-planar values
@@ -265,5 +271,45 @@ export async function openSegmentation(url, onBytes = () => {}) {
     }
     return { labels, ids, scale: s.key, res: s.res, resampled: !same };
   }
-  return { name, info, scales, labelsFor, hasMeshes: !!info.mesh, _test: { decodeCompressedSeg } };
+  return { name, url: F.url, info, scales, labelsFor, hasMeshes: !!info.mesh, _test: { decodeCompressedSeg } };
+}
+
+// ---- meshes: neuroglancer_multilod_draco (sharded) ----
+// Manifest per segment: chunk_shape f32[3], grid_origin f32[3], num_lods u32, lod_scales f32[n], vertex_offsets f32[n*3],
+// fragments per lod u32[n], then per lod fragment positions u32[3][k] and fragment byte sizes u32[k]. In a sharded
+// layer the fragments (raw Draco, not gzipped) sit in the shard immediately before the manifest, lod 0 first.
+// Vertex (stored model space) = grid_origin + vertex_offsets[lod] + chunk_shape * 2^lod * (fragment_position + q / (2^bits - 1));
+// `transform` (3 × 4, row-major) maps that to nm.
+export async function openMeshes(segUrl, dir, onBytes = () => {}) {
+  const F = fetcher(segUrl + '/' + dir);
+  const b = await get(F, 'info', null, onBytes); if (!b) throw new Error('This segmentation has no mesh info.');
+  const info = JSON.parse(new TextDecoder().decode(b));
+  if (info['@type'] !== 'neuroglancer_multilod_draco') throw new Error(`Mesh format ${info['@type'] || 'legacy'} is not supported yet.`);
+  if (!info.sharding) throw new Error('Unsharded multi-resolution meshes are not supported yet.');
+  const read = shardReader(F, '', info.sharding, onBytes);
+  const T = info.transform || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], bits = info.vertex_quantization_bits;
+
+  async function manifest(id) {
+    const L = await read.locate(BigInt(id)); if (!L) return null;
+    let m = await get(F, L.name, [L.start, L.start + L.size], onBytes); if (info.sharding.data_encoding === 'gzip') m = await gunzip(m);
+    const dv = new DataView(m.buffer, m.byteOffset, m.byteLength); let o = 0;
+    const f32 = (n) => { const a = []; for (let i = 0; i < n; i++, o += 4) a.push(dv.getFloat32(o, true)); return a; }, u32 = (n) => { const a = []; for (let i = 0; i < n; i++, o += 4) a.push(dv.getUint32(o, true)); return a; };
+    const chunk = f32(3), origin = f32(3), [n] = u32(1), scales = f32(n), voff = f32(3 * n), nf = u32(n), lods = [];
+    let total = 0;
+    for (let l = 0; l < n; l++) { const P = u32(3 * nf[l]), sizes = u32(nf[l]); const pos = sizes.map((_, k) => [P[k], P[nf[l] + k], P[2 * nf[l] + k]]); lods.push({ pos, sizes, bytes: sizes.reduce((a, b) => a + b, 0) }); total += lods[l].bytes; }
+    let at = L.start - total; for (const lod of lods) { lod.at = at; at += lod.bytes; }
+    return { id: String(id), name: L.name, chunk, origin, scales, voff, lods };
+  }
+  /** Draco bytes of every non-empty fragment of one lod, with the function mapping its quantized vertices to nm. */
+  async function fragments(man, l, progress = () => {}) {
+    const lod = man.lods[l], out = [], todo = []; let off = lod.at;
+    lod.sizes.forEach((sz, k) => { if (sz) todo.push([k, off, sz]); off += sz; });
+    let i = 0, done = 0; const q = 2 ** bits - 1, step = man.chunk.map((c) => c * 2 ** l);
+    const work = async () => { while (i < todo.length) { const [k, a, sz] = todo[i++]; const bytes = await get(F, man.name, [a, a + sz], onBytes); progress(++done, todo.length);
+      const base = [0, 1, 2].map((d) => man.origin[d] + man.voff[3 * l + d] + step[d] * lod.pos[k][d]), sc = step.map((v) => v / q);
+      out.push({ bytes, toNm: (x, y, z) => { const m = [base[0] + sc[0] * x, base[1] + sc[1] * y, base[2] + sc[2] * z]; return [0, 1, 2].map((r) => T[4 * r] * m[0] + T[4 * r + 1] * m[1] + T[4 * r + 2] * m[2] + T[4 * r + 3]); } }); } };
+    await Promise.all(Array.from({ length: 12 }, work));
+    return out;
+  }
+  return { info, manifest, fragments };
 }

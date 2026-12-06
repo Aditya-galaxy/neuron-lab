@@ -163,3 +163,4 @@ table.keys { border-collapse: collapse; width: 100%; } table.keys td { padding: 
 .layerRow { display: flex; gap: 5px; } .layerRow input { flex: 1; min-width: 0; font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
 #segTable td.sid { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .segId { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; }
+.cellInfo { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); } .cellInfo select { max-width: 150px; }

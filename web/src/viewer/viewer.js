@@ -505,7 +505,7 @@ const qr = new URLSearchParams(location.search).get('region')?.split(',').map(Nu
 const region = qr?.length === 6 && qr.every(Number.isFinite) ? { min: qr.slice(0, 3), max: qr.slice(3) } : null;
 const qseg = new URLSearchParams(location.search).get('seg');
 if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(fromUrlAny(qs), { url: qs, invert: smp?.invert, mode: smp?.mode, region, seg: qseg || smp?.seg, segOn: !!qseg }); } }
-const seg = createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross: (p) => { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); },
+const seg = createSegmenter({ S, vol, slices, scene, camera, controls, $, toast, status, liveChans, unit, fmtN, fileBase, onCross: (p) => { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); },
   onChange: () => { if (seg.G.res) S.selLayer = 'obj'; if (S.geo) buildChannels(); shareUrl(); } });
 // ---------- application shell: menus, tabs, panels ----------
 const closeMenus = () => document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open'));
