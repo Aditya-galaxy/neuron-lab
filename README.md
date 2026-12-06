@@ -137,13 +137,13 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   | Mouse skull nuclei, real light-sheet (EmbedSeg Mouse-Skull-Nuclei-CBG, test X2_right), expert labels | 38 | 37 | 32 | 0.85 | 0.82 |
   | same, scikit-image reference (Otsu, fill holes, h-maxima watershed), best of 12 settings | 38 | 39 | 32 | 0.83 | 0.81 |
   | Synthetic nuclei (`scripts/make_test_tiff.py`) | 36 | 35 | 35 | 0.99 | 0.98 |
-  | HeLa nuclei, real confocal (scikit-image `cells3d`, ch. 2), no labels | – | 23 | visual check: nuclei and a mitotic cell separated; dim top slices give fragments | | |
+  | Human iPS cell nuclei, real confocal (Allen Institute for Cell Science, via scikit-image `cells3d`, ch. 2), no labels | – | 23 | visual check: nuclei and a mitotic cell separated; dim top slices give fragments | | |
 
   The one synthetic miss is two nuclei whose centres are 5.1 µm apart with 5 µm radii (half fused). Classical methods
   only: dim or unevenly lit regions (one global threshold) and crowded tissue need a learned model (planned). Files
   without a z step (cells3d) need it entered under the dataset info.
 
-  ![Reconstructed HeLa nuclei (cells3d)](media/viewer-reconstruct.png)
+  ![Reconstructed hiPSC nuclei (cells3d, Allen Institute for Cell Science)](media/viewer-reconstruct.png)
 - Not yet: annotation with notes, saving/loading sessions, HCS plates, labels (see `docs/pro-plan.md`).
 
 ## VR

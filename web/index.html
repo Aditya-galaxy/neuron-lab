@@ -3,160 +3,101 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Neuron Lab — a real cubic millimetre of mouse visual cortex</title>
-  <link rel="stylesheet" href="/src/style.css" />
+  <title>Neuron Lab · 3D microscopy in the browser</title>
+  <meta name="description" content="Open, measure and reconstruct 3D microscopy (TIFF, OME-TIFF, OME-Zarr) in the browser, and explore a real cubic millimetre of mouse visual cortex from the MICrONS dataset." />
+  <script>if (location.hash === '#genes') location.replace('/tour' + location.hash); /* old links to the gene level */</script>
+  <link rel="stylesheet" href="/src/home.css" />
 </head>
 <body>
-  <div id="stage"></div>
-
-  <header id="top">
-    <div class="brand">
-      <span class="dot"></span>
-      <div>
-        <h1>Neuron Lab</h1>
-        <p>Real mouse visual cortex · MICrONS · <span id="stats">loading…</span> · <a href="/viewer.html" style="color:var(--accent)">Open your own data →</a></p>
-      </div>
-    </div>
-    <div class="modes" role="radiogroup" aria-label="View as">
-      <button data-mode="fluor" class="on" title="What a two-photon microscope sees: GCaMP calcium indicator glows green when a neuron fires">Two-photon</button>
-      <button data-mode="em" title="Electron microscope: real grayscale tissue, structure only">Electron microscope</button>
-      <button data-mode="tissue" title="Approximate look of fresh, unstained gray matter">Fresh tissue</button>
+  <header class="nav">
+    <div class="wrap navIn">
+      <a class="logo" href="/">Neuron Lab</a>
+      <nav>
+        <a href="/viewer">Viewer</a><a href="/tour">Cortex tour</a><a href="#validation">Validation</a><a href="#sources">Data &amp; sources</a>
+      </nav>
+      <a class="btn primary sm" href="/viewer">Open viewer</a>
     </div>
   </header>
 
-  <aside id="left" class="panel">
-    <h2>Show</h2>
-    <label><input type="checkbox" id="showSomas" checked /> All 12,894 recorded neurons</label>
-    <label><input type="checkbox" id="showMeshes" checked /> Full 3D shapes (148 proofread)</label>
-    <label><input type="checkbox" id="showEdges" checked /> Measured connections</label>
-    <label><input type="checkbox" id="showEM" checked /> Electron-microscope section</label>
-    <label><input type="checkbox" id="showActivity" checked /> Activity</label>
-    <h2>Layers</h2>
-    <div id="layers"></div>
-    <h2>What's real here</h2>
-    <ul class="truth">
-      <li><b class="m">Measured</b> cell positions, 3D shapes, synaptic connections, EM tissue, activity</li>
-      <li><b class="m">Averaged</b> activity is each neuron's response averaged over repeats of the same movie clips, replayed — not a live feed</li>
-      <li><b class="i">Illustrative</b> pulses travelling along connections (real wiring, timing not measured)</li>
-      <li><b class="i">Approximate</b> "Fresh tissue" colours</li>
-    </ul>
-  </aside>
+  <main>
+    <section class="hero wrap">
+      <div class="heroText">
+        <h1>3D microscopy in the browser</h1>
+        <p class="lead">Open, measure and reconstruct volumetric images without installing anything, and explore a real cubic millimetre of mouse visual cortex.</p>
+        <div class="ctas"><a class="btn primary" href="/viewer">Open the viewer</a><a class="btn" href="/tour">Explore the cortex tour</a></div>
+        <p class="meta">TIFF · OME-TIFF · OME-Zarr &nbsp;·&nbsp; files are read locally and never uploaded &nbsp;·&nbsp; research prototype</p>
+      </div>
+      <figure class="shot"><img src="/img/viewer.jpg" width="1440" height="880" alt="Neuron Lab Viewer showing a two-channel confocal stack: layers list, 3D maximum-intensity projection and orthogonal slices" /></figure>
+    </section>
 
-  <aside id="info" class="panel hidden">
-    <button class="close" id="infoClose" aria-label="Close">×</button>
-    <h2 id="infoTitle">Neuron</h2>
-    <dl id="infoBody"></dl>
-    <canvas id="spark" width="300" height="70"></canvas>
-    <div class="row">
-      <canvas id="grating" width="70" height="70" title="Preferred stimulus orientation (measured)"></canvas>
-      <p id="oriText"></p>
+    <section class="wrap block" id="viewer">
+      <h2>Viewer</h2>
+      <p class="sub">A desktop-style tool for 3D images: layers, contrast limits, orthogonal slices, measurements and object reconstruction. Every number is computed from the raw voxels in the image's physical units.</p>
+      <div class="grid4">
+        <div><h3>Open</h3><p>TIFF (plain, ImageJ hyperstack, OME-TIFF, BigTIFF) and OME-Zarr (NGFF v0.4, v0.5, sharded) from a file, folder or URL. Voxel size is read from the metadata; missing values are flagged and can be set.</p></div>
+        <div><h3>View</h3><p>Maximum-intensity projection and volume rendering, up to four channels with contrast limits, XY / YZ / XZ slices at true aspect ratio, resolution pyramids, VR on a headset.</p></div>
+        <div><h3>Measure</h3><p>Point values, line profiles (trilinear) and spherical regions (count, volume, mean, SD, min, max, sum) per channel, exported as CSV with the voxel size and level used.</p></div>
+        <div><h3>Reconstruct</h3><p>Gaussian smoothing, Otsu threshold, hole filling and a distance-transform watershed split touching objects. Per-object volume, shape and intensity; exports as CSV, label TIFF and OBJ.</p></div>
+      </div>
+      <figure class="fig">
+        <img src="/img/reconstruct.jpg" width="1722" height="1454" loading="lazy" alt="Nuclei reconstructed as coloured 3D surfaces over the membrane channel" />
+        <figcaption><b>Nuclei reconstructed with default settings.</b> Confocal stack of human induced pluripotent stem cells, nuclear channel (Allen Institute for Cell Science, via scikit-image <code>cells3d</code>; voxel 0.26 × 0.26 × 0.29 µm). 23 objects, including a cell in mitosis; volumes and intensities are measured on the voxels.</figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap block" id="validation">
+      <h2>Validation</h2>
+      <p class="sub">The reconstruction is tested against expert annotations with default settings; nothing is tuned per dataset. A predicted object counts as a match when its intersection over union with a ground-truth object is at least 0.5.</p>
+      <div class="tableWrap">
+        <table class="data">
+          <thead><tr><th>Dataset</th><th>Ground truth</th><th>Found</th><th>Matched</th><th>F1</th><th>Mean IoU</th></tr></thead>
+          <tbody>
+            <tr><td>Mouse skull nuclei, light-sheet (EmbedSeg Mouse-Skull-Nuclei-CBG, test crop), expert labels</td><td>38</td><td>37</td><td>32</td><td>0.85</td><td>0.82</td></tr>
+            <tr class="ref"><td>Same data, scikit-image reference pipeline, best of 12 parameter settings</td><td>38</td><td>39</td><td>32</td><td>0.83</td><td>0.81</td></tr>
+            <tr><td>Synthetic nuclei with known geometry, anisotropic voxels</td><td>36</td><td>35</td><td>35</td><td>0.99</td><td>0.98</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cols2">
+        <div><h3>Checked</h3><ul><li>TIFF reader: voxel values and sums identical to <code>tifffile</code> for plain, ImageJ and OME-TIFF.</li><li>Threshold masks identical to <code>scipy.ndimage</code>; measurements identical to NumPy on test images.</li><li>Label TIFF export: voxel-identical, calibration read correctly by <code>tifffile</code>.</li></ul></div>
+        <div><h3>Limitations</h3><ul><li>Classical methods: one global threshold, so dim or unevenly lit regions fragment; dense tissue needs a learned model.</li><li>An image is loaded into memory at one resolution level (about 17 million voxels per channel).</li><li>Learned models such as those benchmarked with EmbedSeg score higher on the skull data.</li></ul></div>
+      </div>
+    </section>
+
+    <section class="wrap block" id="tour">
+      <h2>Cortex tour</h2>
+      <div class="cols2 tourCols">
+        <figure class="shot sm"><img src="/img/tour.jpg" width="1440" height="880" loading="lazy" alt="Twelve thousand neurons of mouse visual cortex rendered in 3D, coloured by measured calcium activity" /></figure>
+        <div>
+          <p>An interactive 3D model of a real cubic millimetre of mouse primary visual cortex from the MICrONS dataset: 12,894 neurons with recorded activity, 148 proofread neuron shapes, 8,128 measured synaptic connections and an electron-microscope section, from the circuit down to single synapses, an AMPA receptor and its gene.</p>
+          <dl class="legend">
+            <dt>Measured</dt><dd>cell positions, 3D shapes, synaptic connections, EM tissue, synapse geometry</dd>
+            <dt>Averaged</dt><dd>activity: each neuron's response averaged over repeats of the same movie clips, replayed</dd>
+            <dt>Model</dt><dd>pulses along connections, molecule and gene-expression animations (built from published structures and sequences, labelled in the tour)</dd>
+          </dl>
+          <div class="ctas"><a class="btn" href="/tour">Open the tour</a><a class="btn" href="/tour#genes">Gene level: Gria2 DNA → RNA → protein</a></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap block" id="sources">
+      <h2>Data and sources</h2>
+      <ol class="refs">
+        <li>MICrONS Consortium. Functional connectomics spanning multiple areas of mouse visual cortex. <i>Nature</i> 640, 435–447 (2025). <a href="https://doi.org/10.1038/s41586-025-08790-w">doi:10.1038/s41586-025-08790-w</a>. Data via BossDB.</li>
+        <li>Sobolevsky, A. I., Rosconi, M. P. &amp; Gouaux, E. X-ray structure, symmetry and mechanism of an AMPA-subtype glutamate receptor. <i>Nature</i> 462, 745–756 (2009). <a href="https://doi.org/10.1038/nature08624">doi:10.1038/nature08624</a> (PDB 3KG2).</li>
+        <li>Mouse <i>Gria2</i>: NCBI RefSeq NM_013540.4 and NC_000069.7.</li>
+        <li>Moore, J. et al. OME-Zarr: a cloud-optimized bioimaging file format with international community support. <i>Histochem. Cell Biol.</i> 160, 223–251 (2023). <a href="https://doi.org/10.1007/s00418-023-02209-1">doi:10.1007/s00418-023-02209-1</a>.</li>
+        <li>Heinrich, L. et al. Whole-cell organelle segmentation in volume electron microscopy. <i>Nature</i> 599, 141–146 (2021). <a href="https://doi.org/10.1038/s41586-021-03977-3">doi:10.1038/s41586-021-03977-3</a> (OpenOrganelle sample).</li>
+        <li>Validation data: EmbedSeg Mouse-Skull-Nuclei-CBG (github.com/juglab/EmbedSeg); scikit-image <code>cells3d</code> (Allen Institute for Cell Science); Open SciVis Datasets (OME-Zarr samples).</li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap footIn">
+      <span>Neuron Lab · research prototype</span>
+      <span class="dim">Runs entirely in your browser. No accounts, no analytics; image files are not uploaded.</span>
     </div>
-  </aside>
-
-  <aside id="probePanel" class="panel hidden">
-    <button class="close" id="probeClose" aria-label="Close probe">×</button>
-    <h2>Virtual probe</h2>
-    <p class="sub" id="probeWhere">Click anywhere in the cortex to place it.</p>
-    <label class="row">Radius <input type="range" id="probeR" min="20" max="200" step="5" value="60" /> <span id="probeRL">60 µm</span></label>
-    <dl id="probeStats"></dl>
-    <canvas id="probeChart" width="600" height="220"></canvas>
-    <p class="note" id="probeChartNote"></p>
-    <div id="probeCells"></div>
-    <div class="probeFoot"><button id="probeCsv">Export CSV</button></div>
-    <p class="note">From the data: positions, layers, measured connections, and each cell's calcium (GCaMP) response averaged over movie repeats. Responses are scaled 0–1 per cell, so the mean shows timing, not absolute strength. This is not an electrical recording.</p>
-  </aside>
-
-  <footer id="bottom" class="panel">
-    <button id="play" aria-label="Play">▶</button>
-    <input type="range" id="scrub" min="0" max="119" step="0.01" value="0" aria-label="Time" />
-    <span id="t">bin 0 / 120</span>
-    <select id="speed" aria-label="Speed">
-      <option value="4">slow</option><option value="10" selected>normal</option><option value="25">fast</option>
-    </select>
-    <span class="sep"></span>
-    <button id="probeBtn" title="Virtual probe: drop it into the tissue to read out the neurons around it (P)">🧪 Probe</button>
-    <button id="handsBtn" title="Control with your hands via webcam (pinch to rotate, two-hand pinch to zoom)">✋ Hands</button>
-    <button id="voiceBtn" title="Voice commands: play, pause, two-photon, electron, tissue, layer four, reset">🎙 Voice</button>
-    <button id="resetBtn" title="Reset view (R)">⟲</button>
   </footer>
-
-  <aside id="synPanel" class="panel hidden">
-    <button id="synBack">← Back to cortex</button>
-    <h2 id="synTitle">Synapse</h2>
-    <p id="synSub" class="sub"></p>
-    <ul class="legend">
-      <li><i style="background:#ffb04d"></i>Sending axon (presynaptic)</li>
-      <li><i style="background:#47c8ff"></i>Receiving cell (postsynaptic)</li>
-      <li><i style="background:#ff2d6f"></i>This synapse's cleft, the ~20 nm gap neurotransmitter crosses (glows through the cells)</li>
-      <li><i style="background:#b3364f"></i>Other synapses in this cube</li>
-      <li><i style="background:#c9cdc8"></i>Neighbouring axons, dendrites, glia</li>
-    </ul>
-    <label>Section <span id="secLabel"></span>
-      <input type="range" id="secSlider" min="0" max="19" step="1" /></label>
-    <label><input type="checkbox" id="synCut" checked /> Cut 3D at the section</label>
-    <label><input type="checkbox" id="synEM" checked /> Electron-microscope section</label>
-    <label><input type="checkbox" id="synNb" checked /> Neighbouring processes</label>
-    <button id="goDeeper" class="deeper">Go deeper: molecules at this cleft →</button>
-    <p class="note">The microscope image is real (8 nm per pixel), and the 3D surfaces are rebuilt from the same scan. The colours are labels, because an electron microscope only sees in gray. In the image, dark ovals are mitochondria, and the clusters of small circles beside the cleft are synaptic vesicles that hold neurotransmitter. Use [ and ] to step through sections.</p>
-  </aside>
-  <aside id="molPanel" class="panel hidden">
-    <button id="molBack">← Back to synapse</button>
-    <h2>Molecular level: a model</h2>
-    <p class="sub" id="molSub"></p>
-    <ul class="legend">
-      <li><i style="background:#4dd1c7"></i>AMPA receptors (PDB 3KG2): open fast when glutamate binds</li>
-      <li><i style="background:#9e80f2"></i>NMDA receptors (PDB 4PE5): slower, act as coincidence detectors</li>
-      <li><i style="background:#ffbd4d"></i>SNARE complexes (PDB 1SFC): zip the vesicle onto the membrane</li>
-      <li><i style="background:#ff4088"></i>Glutamate, the neurotransmitter</li>
-      <li><i style="background:#dbcdae"></i>Lipid membranes, ~5 nm thick</li>
-      <li><i style="background:#fff27a"></i>Binding domain glows while glutamate is bound</li>
-      <li><i style="background:#73ff8c"></i>Calcium ions, Ca²⁺ (drawn much larger than real)</li>
-      <li><i style="background:#8cc7ff"></i>Sodium ions, Na⁺ (drawn much larger than real)</li>
-    </ul>
-    <button id="release" class="deeper">⚡ Release a vesicle</button>
-    <button id="geneBtn" class="deeper alt" title="Follow the receptor's gene from DNA to RNA to protein (G)">🧬 Where do receptors come from? DNA → RNA → protein</button>
-    <label class="auto"><input type="checkbox" id="molCut" checked /> Cutaway through the release site</label>
-    <label class="auto"><input type="checkbox" id="molAuto" /> Repeat automatically</label>
-    <p class="sub" id="molStatus"></p>
-    <ul class="truth">
-      <li><b class="m">Real</b> every protein's shape, atom by atom, from X-ray crystallography; cleft width ~20 nm; vesicle ~40 nm; this cleft's area (measured from the scan)</li>
-      <li><b class="i">Model</b> how many proteins there are and where they sit, the drawn glutamate count (estimates are ~2,000–8,000 per vesicle), the ions, and the timing. The clock shows roughly when each step happens after a spike (the whole sequence takes a few milliseconds); the film runs ~2,000× slower, and molecules are drawn moving far slower still. The membrane merge conserves area, but it is simplified geometry, not a physics simulation</li>
-      <li><b class="i">Not shown</b> water, most ions, synaptotagmin and the many other proteins that crowd a real synapse</li>
-    </ul>
-  </aside>
-  <aside id="genePanel" class="panel hidden">
-    <button id="geneBack">← Back to the synapse molecules</button>
-    <h2>DNA → RNA → protein: one real gene</h2>
-    <p class="sub">Mouse <i>Gria2</i>, which makes GluA2, a subunit of the AMPA receptors at the synapse. Every letter shown is the real sequence (NCBI RefSeq NM_013540.4, chromosome 3).</p>
-    <div id="geneSeq"></div>
-    <div class="geneCtl"><button id="genePlay">❚❚ Pause</button><button id="geneReplay">↺ Replay</button></div>
-    <div id="geneSteps"></div>
-    <label class="auto"><input type="checkbox" id="geneAuto" /> Repeat automatically</label>
-    <ul class="legend">
-      <li><i style="background:#5cd46b"></i>A <i style="background:#ff6161"></i>T <i style="background:#ffcc4d"></i>G <i style="background:#529eff"></i>C <i style="background:#ff8f38"></i>U (RNA) <i style="background:#ff8ce6"></i>I (inosine, edited)</li>
-      <li><i style="background:#a894d1"></i>RNA polymerase II (shape drawn, not atomic)</li>
-      <li><i style="background:#3b9fc4"></i>Exons <i style="background:#66666f"></i>introns (cut out)</li>
-      <li><i style="background:#6b80c7"></i>Ribosome, large subunit <i style="background:#ebc785"></i>small subunit, cut open</li>
-      <li><i style="background:#ff8c33"></i>Signal peptide (first 21 amino acids) <i style="background:#f2d973"></i>hydrophobic <i style="background:#6699ff"></i>+ <i style="background:#ff6b6b"></i>− <i style="background:#b3e6bf"></i>polar</li>
-      <li><i style="background:#4dd1c7"></i>GluA2 tetramer, atomic structure (PDB 3KG2)</li>
-    </ul>
-    <ul class="truth">
-      <li><b class="m">Real</b> every DNA, RNA and protein letter; the 122,778-letter gene and its exon layout; the Q/R editing site (codon 607); the 883-amino-acid chain and its signal peptide; the receptor's atomic structure</li>
-      <li><b class="i">Model</b> the shapes of the polymerase, ribosome, pore and ADAR2; intron lengths (drawn short); how the chain folds; the timing, labelled at each step</li>
-      <li><b class="i">Not shown</b> histones and chromatin, the spliceosome's many parts, the cap and tail proteins, folding helpers in the ER, and trafficking to the synapse</li>
-    </ul>
-  </aside>
-  <div id="molCaption" class="hidden"><span id="capStep"></span><p id="capText"></p><span id="capClock"></span></div>
-  <div id="fade"></div>
-
-  <div id="hands" class="hidden">
-    <video id="cam" playsinline muted></video>
-    <canvas id="handCanvas"></canvas>
-    <p id="handHint">Pinch thumb + index and move to rotate · pinch with both hands to zoom</p>
-  </div>
-  <div id="toast" class="hidden"></div>
-  <div id="loading"><div class="spinner"></div><p id="loadText">Loading cortex…</p></div>
-
-  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
