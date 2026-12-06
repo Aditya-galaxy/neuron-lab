@@ -47,20 +47,23 @@
 
     <section class="wrap block" id="validation">
       <h2>Validation</h2>
-      <p class="sub">The reconstruction is tested against expert annotations with default settings; nothing is tuned per dataset. A predicted object counts as a match when its intersection over union with a ground-truth object is at least 0.5.</p>
+      <p class="sub">The reconstruction is tested against expert annotations with default settings and the voxel size each dataset's authors publish; nothing is tuned per dataset. A predicted object counts as a match when its intersection over union with a ground-truth object is at least 0.5. Counts are summed over all images in a set.</p>
       <div class="tableWrap">
         <table class="data">
           <thead><tr><th>Dataset</th><th>Ground truth</th><th>Found</th><th>Matched</th><th>F1</th><th>Mean IoU</th></tr></thead>
           <tbody>
             <tr><td>Mouse skull nuclei, light-sheet (EmbedSeg Mouse-Skull-Nuclei-CBG, test crop), expert labels</td><td>38</td><td>37</td><td>32</td><td>0.85</td><td>0.82</td></tr>
             <tr class="ref"><td>Same data, scikit-image reference pipeline, best of 12 parameter settings</td><td>38</td><td>39</td><td>32</td><td>0.83</td><td>0.81</td></tr>
+            <tr><td>Platynereis embryo nuclei, light-sheet, 9 stacks across development (EmbedSeg Platynereis-Nuclei-CBG), expert labels</td><td>1,832</td><td>1,512</td><td>1,202</td><td>0.72</td><td>0.70</td></tr>
+            <tr><td>Platynereis nuclei, confocal (EmbedSeg Platynereis-ISH-Nuclei-CBG, test stack), expert labels</td><td>163</td><td>145</td><td>93</td><td>0.60</td><td>0.71</td></tr>
             <tr><td>Synthetic nuclei with known geometry, anisotropic voxels</td><td>36</td><td>35</td><td>35</td><td>0.99</td><td>0.98</td></tr>
+            <tr><td>Synthetic noisy, touching nuclei (StarDist 3D demo test set, 3 stacks)</td><td>235</td><td>26</td><td>5</td><td>0.04</td><td>0.65</td></tr>
           </tbody>
         </table>
       </div>
       <div class="cols2">
         <div><h3>Checked</h3><ul><li>TIFF reader: voxel values and sums identical to <code>tifffile</code> for plain, ImageJ and OME-TIFF.</li><li>Threshold masks identical to <code>scipy.ndimage</code>; measurements identical to NumPy on test images.</li><li>Label TIFF export: voxel-identical, calibration read correctly by <code>tifffile</code>.</li></ul></div>
-        <div><h3>Limitations</h3><ul><li>Classical methods: one global threshold, so dim or unevenly lit regions fragment; dense tissue needs a learned model.</li><li>An image is loaded into memory at one resolution level (about 17 million voxels per channel).</li><li>Learned models such as those benchmarked with EmbedSeg score higher on the skull data.</li></ul></div>
+        <div><h3>Limitations</h3><ul><li>Classical methods: one global threshold, so dim or unevenly lit regions fragment; dense tissue needs a learned model.</li><li>An image is loaded into memory at one resolution level (about 17 million voxels per channel).</li><li>Crowded nuclei merge: on Platynereis, F1 falls from 0.97 on the youngest embryos to 0.62 on the oldest.</li><li>Noisy, blurred images defeat a global threshold (StarDist demo set: twice the labelled foreground, F1 0.04). Learned models such as StarDist, EmbedSeg and Cellpose are the right tool there.</li><li>The default split depth was chosen on these same images, so this table measures the defaults; it is not a held-out benchmark.</li></ul></div>
       </div>
     </section>
 
@@ -88,7 +91,7 @@
         <li>Mouse <i>Gria2</i>: NCBI RefSeq NM_013540.4 and NC_000069.7.</li>
         <li>Moore, J. et al. OME-Zarr: a cloud-optimized bioimaging file format with international community support. <i>Histochem. Cell Biol.</i> 160, 223–251 (2023). <a href="https://doi.org/10.1007/s00418-023-02209-1">doi:10.1007/s00418-023-02209-1</a>.</li>
         <li>Heinrich, L. et al. Whole-cell organelle segmentation in volume electron microscopy. <i>Nature</i> 599, 141–146 (2021). <a href="https://doi.org/10.1038/s41586-021-03977-3">doi:10.1038/s41586-021-03977-3</a> (OpenOrganelle sample).</li>
-        <li>Validation data: EmbedSeg Mouse-Skull-Nuclei-CBG (github.com/juglab/EmbedSeg); scikit-image <code>cells3d</code> (Allen Institute for Cell Science); Open SciVis Datasets (OME-Zarr samples).</li>
+        <li>Validation data: EmbedSeg Mouse-Skull-Nuclei-CBG, Platynereis-Nuclei-CBG and Platynereis-ISH-Nuclei-CBG (Lalit, Tomancak &amp; Jug, github.com/juglab/EmbedSeg); StarDist <code>demo3D</code> (Weigert et al., github.com/stardist/stardist); scikit-image <code>cells3d</code> (Allen Institute for Cell Science); Open SciVis Datasets (OME-Zarr samples).</li>
       </ol>
     </section>
   </main>

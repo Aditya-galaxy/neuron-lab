@@ -119,7 +119,7 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   synthetic test image: identical counts, volumes, means, SDs, sums and profile values.
 - Reconstruct (segment into 3D objects): pick a channel, smooth (Gaussian, σ in µm), threshold (Otsu, or drag with a
   magenta preview on the slices), fill holes in each slice, optionally split touching objects (watershed on the distance
-  map from h-maxima seeds: a peak becomes its own object only if it rises 0.15 × the typical size above the saddle to a
+  map from h-maxima seeds: a peak becomes its own object only if it rises 0.12 × the typical size above the saddle to a
   higher one; the typical size is estimated from the image when left blank), then filter by minimum volume and image
   edge. Each object gets a smoothed 3D surface you can click, a row in a sortable table (volume, equivalent diameter,
   surface area, sphericity, nearest neighbour, per-channel mean / sum / max) and a coloured outline on the slices.
@@ -129,16 +129,26 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   tifffile, and reopens in the viewer with its calibration. Runs in a Web Worker, on your machine.
   Volumes and intensities come from the voxels; surface area and sphericity come from the smoothed surface (estimates).
 
-  Tested with default settings (nothing tuned per dataset; `scripts/seg_harness.mjs` runs the same worker under Node,
-  `scripts/score_seg.py` scores it; a match is IoU ≥ 0.5):
+  Tested with default settings and the voxel size each dataset's authors publish (nothing tuned per dataset;
+  `scripts/seg_harness.mjs` runs the same worker under Node, `scripts/bench_seg.py IMG:GT …` runs and scores a set;
+  a match is IoU ≥ 0.5; counts are summed over all images of a set):
 
   | Data | Truth | Found | Matched | F1 | Mean IoU |
   |---|---|---|---|---|---|
   | Mouse skull nuclei, real light-sheet (EmbedSeg Mouse-Skull-Nuclei-CBG, test X2_right), expert labels | 38 | 37 | 32 | 0.85 | 0.82 |
   | same, scikit-image reference (Otsu, fill holes, h-maxima watershed), best of 12 settings | 38 | 39 | 32 | 0.83 | 0.81 |
+  | Platynereis embryo nuclei, real light-sheet, 9 stacks at different stages (EmbedSeg Platynereis-Nuclei-CBG; voxel 2.031 × 0.406 × 0.406 µm), expert labels | 1,832 | 1,512 | 1,202 | 0.72 | 0.70 |
+  | Platynereis nuclei, real confocal (EmbedSeg Platynereis-ISH-Nuclei-CBG, test X02; voxel 0.45 µm), expert labels | 163 | 145 | 93 | 0.60 | 0.71 |
   | Synthetic nuclei (`scripts/make_test_tiff.py`) | 36 | 35 | 35 | 0.99 | 0.98 |
+  | Synthetic noisy, touching nuclei (StarDist `demo3D` test set, 3 stacks; z step taken as 2 × x from object shape) | 235 | 26 | 5 | 0.04 | 0.65 |
   | Human iPS cell nuclei, real confocal (Allen Institute for Cell Science, via scikit-image `cells3d`, ch. 2), no labels | – | 23 | visual check: nuclei and a mitotic cell separated; dim top slices give fragments | | |
 
+  The split depth h was 0.15 × the typical size until the Platynereis sets were added; 0.12 scores at least as well on all
+  three real sets (skull unchanged, Platynereis 0.69 → 0.72, ISH 0.52 → 0.60) and was chosen on these same images, so
+  treat the table as a measurement of the defaults, not a held-out benchmark. Recall falls as embryos get denser
+  (Platynereis F1 0.97 on the two youngest stacks, 0.62 on the oldest): crowded nuclei merge. The StarDist demo
+  set fails because one global threshold marks twice the labelled foreground in its noisy, blurred images, so objects
+  merge before splitting; learned models (StarDist, EmbedSeg, Cellpose) are the right tool there.
   The one synthetic miss is two nuclei whose centres are 5.1 µm apart with 5 µm radii (half fused). Classical methods
   only: dim or unevenly lit regions (one global threshold) and crowded tissue need a learned model (planned). Files
   without a z step (cells3d) need it entered under the dataset info.

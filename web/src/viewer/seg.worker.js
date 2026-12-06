@@ -123,7 +123,7 @@ function run(m) {
     // centres = h-maxima of the distance map: a peak is its own object only if it rises at least h above the
     // saddle joining it to a higher peak (persistence). Ridges in long objects and bumps on rough surfaces stay one.
     progress('Finding object centres…');
-    const h = m.h ?? 0.15 * diameter, kept = [];
+    const h = m.h ?? (m.hFrac ?? 0.12) * diameter, kept = [];
     let dmax = 0; for (let i = 0; i < n; i++) if (d[i] > dmax) dmax = d[i];
     const NL = 8192, cntL = new Int32Array(NL + 1), lv = (v) => NL - 1 - Math.min(NL - 1, Math.floor((v / (dmax || 1)) * (NL - 1)));
     for (let i = 0; i < n; i++) if (mask[i]) cntL[lv(d[i]) + 1]++;

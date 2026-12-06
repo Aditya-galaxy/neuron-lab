@@ -10,6 +10,6 @@ new Function('self', fs.readFileSync(new URL('../web/src/viewer/seg.worker.js', 
 const t0 = Date.now(), base = { raw, shape, voxel, sigma: o.sigma ?? Math.min(...voxel), key: 'k' };
 self.onmessage({ data: { cmd: 'preview', ...base } });
 const thr = o.thr ?? done.otsu;
-self.onmessage({ data: { cmd: 'run', ...base, thr, split: o.split ?? true, diameter: o.diameter ?? null, minVol: o.minVol ?? null, dropEdge: false, extra: [] } });
+self.onmessage({ data: { cmd: 'run', ...base, thr, split: o.split ?? true, diameter: o.diameter ?? null, minVol: o.minVol ?? null, h: o.h ?? null, hFrac: o.hFrac, dropEdge: false, extra: [] } });
 fs.writeFileSync(out, Buffer.from(done.labels.buffer));
 console.log(JSON.stringify({ n: done.objs.length, seeds: done.seeds, thr: +thr.toFixed(1), diameter: done.diameter && +done.diameter.toFixed(2), minVol: done.minVol && +done.minVol.toFixed(1), s: (Date.now() - t0) / 1000 }));
