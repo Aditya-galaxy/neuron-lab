@@ -3,105 +3,196 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Neuron Lab Viewer — open OME-Zarr in 3D and VR, in the browser</title>
-  <link rel="stylesheet" href="/src/style.css" />
+  <title>Neuron Lab Viewer</title>
+  <meta name="description" content="Open 3D microscopy (TIFF, OME-TIFF, OME-Zarr) in the browser: volume rendering, orthogonal slices, measurements and 3D object reconstruction. Files stay on your computer." />
   <link rel="stylesheet" href="/src/viewer/viewer.css" />
 </head>
 <body class="viewer">
-  <div id="stage"></div>
-
-  <header id="vtop">
-    <div class="brand">
-      <span class="dot"></span>
-      <div><h1>Neuron Lab Viewer</h1><p>OME-Zarr in 3D and VR · runs in your browser · local data is never uploaded</p></div>
-    </div>
-    <form id="openForm" class="openbar">
-      <input id="urlIn" type="url" placeholder="Paste an OME-Zarr or TIFF URL (…/image.zarr, .ozx, .tif)" spellcheck="false" />
-      <button type="submit">Open</button>
-      <button type="button" id="folderBtn" title="Open a .zarr folder from this computer (read in place, nothing is uploaded)">Folder…</button>
-      <button type="button" id="ozxBtn" title="Open a TIFF stack (.tif, OME-TIFF, ImageJ) or a zipped OME-Zarr (.ozx) from this computer">File…</button>
-      <select id="samples" aria-label="Sample datasets"><option value="">Samples…</option></select>
-      <input id="folderIn" type="file" webkitdirectory multiple hidden />
-      <input id="ozxIn" type="file" accept=".ozx,.zip,.tif,.tiff,.btf" hidden />
-    </form>
-    <a class="tourLink" href="/">← Cortex tour</a>
+  <header id="menubar">
+    <span class="appname">Neuron Lab Viewer</span>
+    <nav id="menus">
+      <div class="menu"><button class="mtop">File</button><div class="dd">
+        <button data-act="openFile">Open File…<kbd>⌘O</kbd></button>
+        <button data-act="openFolder">Open OME-Zarr Folder…<kbd>⇧⌘O</kbd></button>
+        <button data-act="openUrl">Open URL…<kbd>⌘L</kbd></button>
+        <div class="sub"><button class="subtop">Open Sample</button><div class="dd" id="sampleMenu"></div></div>
+        <hr />
+        <button data-act="expMeas" data-need="meas">Export Measurements (CSV)</button>
+        <button data-act="expObj" data-need="objects">Export Objects (CSV)</button>
+        <button data-act="expLab" data-need="objects">Export Label Image (TIFF)</button>
+        <button data-act="expMesh" data-need="objects">Export Surfaces (OBJ)</button>
+        <button data-act="shot" data-need="image">Save Screenshot (PNG)</button>
+        <hr />
+        <a href="/">Cortex Tour</a>
+      </div></div>
+      <div class="menu"><button class="mtop">View</button><div class="dd">
+        <button data-act="mode0" data-need="image" class="radio">Maximum Intensity Projection<kbd>1</kbd></button>
+        <button data-act="mode1" data-need="image" class="radio">Volume Rendering<kbd>2</kbd></button>
+        <hr />
+        <button data-act="cross" data-need="image" class="check">Crosshair</button>
+        <button data-act="surf" data-need="objects" class="check">Object Surfaces</button>
+        <hr />
+        <button data-act="left" class="check">Layers Panel</button>
+        <button data-act="right" class="check">Side Panel</button>
+        <hr />
+        <button data-act="reset" data-need="image">Reset View<kbd>R</kbd></button>
+      </div></div>
+      <div class="menu"><button class="mtop">Analyze</button><div class="dd">
+        <button data-act="tool-inspect" data-need="image" class="radio">Inspect<kbd>I</kbd></button>
+        <button data-act="tool-point" data-need="image" class="radio">Point<kbd>P</kbd></button>
+        <button data-act="tool-line" data-need="image" class="radio">Line Profile<kbd>L</kbd></button>
+        <button data-act="tool-sphere" data-need="image" class="radio">Sphere Region<kbd>S</kbd></button>
+        <hr />
+        <button data-act="recon" data-need="image">Reconstruct Objects…</button>
+        <button data-act="voxel" data-need="image">Set Voxel Size…</button>
+      </div></div>
+      <div class="menu"><button class="mtop">Help</button><div class="dd">
+        <button data-act="keys">Keyboard Shortcuts<kbd>?</kbd></button>
+        <button data-act="about">About This Viewer</button>
+      </div></div>
+    </nav>
+    <span id="mbTitle"></span>
   </header>
 
-  <aside id="vleft" class="panel hidden">
-    <h2 id="dsName">Dataset</h2>
-    <dl id="dsInfo"></dl>
-    <details id="voxEdit"></details>
-    <label class="row">Resolution <select id="levelSel"></select></label>
-    <label class="row hidden" id="timeRow">Time <input type="range" id="timeSl" min="0" value="0" /> <span id="timeLab"></span></label>
+  <main id="app">
+    <aside id="vleft" class="dock hidden">
+      <section>
+        <h3>Layers</h3>
+        <div id="chanList"></div>
+      </section>
+      <section>
+        <h3>Display</h3>
+        <div class="seg" id="modeSeg"><button data-m="0" class="on" title="Maximum intensity projection: brightest value along each ray (1)">MIP</button><button data-m="1" title="Translucent volume: dense structures hide what is behind them (2)">Volume</button></div>
+        <label class="row">Gamma <input type="range" id="gammaSl" min="0.3" max="2.5" step="0.05" value="1" /></label>
+        <label class="row" id="densRow">Density <input type="range" id="densSl" min="0.1" max="8" step="0.1" value="1.5" /></label>
+        <label class="row">Brightness <input type="range" id="brightSl" min="0.3" max="3" step="0.05" value="1" /></label>
+        <label class="row">Quality <input type="range" id="qualSl" min="0.25" max="2" step="0.25" value="1" /></label>
+        <label class="chk"><input type="checkbox" id="crossChk" checked /> Crosshair in 3D</label>
+      </section>
+      <section>
+        <h3>Crop</h3>
+        <div id="cropRows"></div>
+      </section>
+    </aside>
 
-    <h3>Channels</h3>
-    <div id="chanList"></div>
-
-    <h3>Render</h3>
-    <div class="seg" id="modeSeg"><button data-m="0" class="on" title="Maximum-intensity projection: brightest value along each ray">MIP</button><button data-m="1" title="Translucent volume: dense structures hide what is behind them">Volume</button></div>
-    <label class="row">Gamma <input type="range" id="gammaSl" min="0.3" max="2.5" step="0.05" value="1" /></label>
-    <label class="row" id="densRow">Density <input type="range" id="densSl" min="0.1" max="8" step="0.1" value="1.5" /></label>
-    <label class="row">Brightness <input type="range" id="brightSl" min="0.3" max="3" step="0.05" value="1" /></label>
-    <label class="row">Quality <input type="range" id="qualSl" min="0.25" max="2" step="0.25" value="1" /></label>
-
-    <h3>Crop</h3>
-    <div id="cropRows"></div>
-    <label class="chk"><input type="checkbox" id="crossChk" checked /> Show crosshair in 3D</label>
-
-    <div id="segBox" class="hidden">
-      <h3>Reconstruct objects</h3>
-      <p class="dim small">Turn bright structures (nuclei, cells, puncta) into separate 3D objects you can measure. Runs on this computer.</p>
-      <label class="row">Channel <select id="segCh"></select></label>
-      <label class="row" title="Gaussian blur before thresholding, to ignore noise">Smoothing <input type="number" id="segSmooth" min="0" step="any" /> <span class="segUnit">µm</span></label>
-      <div class="row">Threshold <input type="range" id="segThr" /> <span id="segThrL" class="num"></span></div>
-      <div class="segBtns"><button id="segPrev" title="Show what is above the threshold on the slices (magenta)">Preview</button><button id="segAuto" title="Pick the threshold automatically (Otsu's method)">Auto</button></div>
-      <label class="chk"><input type="checkbox" id="segSplit" checked /> Split touching objects</label>
-      <label class="row" title="Typical object diameter, used to split touching objects (centres closer than half of it are merged). Leave blank to estimate it from the image">Typical size <input type="number" id="segDiam" min="0" step="any" /> <span class="segUnit">µm</span></label>
-      <label class="row">Ignore smaller than <input type="number" id="segMin" min="0" step="any" /> <span class="segUnit">µm</span>³</label>
-      <label class="chk"><input type="checkbox" id="segEdge" /> Leave out objects cut by the image edge</label>
-      <button id="segRun" class="primary">Reconstruct</button>
-      <p id="segSum" class="small"></p>
-      <div id="segRes" class="hidden">
-        <label class="chk"><input type="checkbox" id="segShow" checked /> Show surfaces <input type="range" id="segOp" min="0.2" max="1" step="0.05" value="1" title="Opacity" /></label>
-        <label class="chk"><input type="checkbox" id="segVol" checked /> Show the image</label>
-        <div id="segDetail" class="small"></div>
-        <div id="segTable"></div>
-        <div class="segBtns"><button id="segCsv" title="One row per object: position, volume, diameter, surface, intensity per channel, and the settings used">Objects CSV</button><button id="segLab" title="Label image: each voxel holds its object id (the id column of the CSV), 0 = background. ImageJ TIFF with voxel size; opens in Fiji, napari, MorphoLibJ">Labels .tif</button><button id="segObj" title="All surfaces in physical units, one object per group (opens in Blender, MeshLab, Fiji 3D Viewer)">Surfaces .obj</button><button id="segClear">Clear</button></div>
-        <p id="segNote" class="dim small"></p>
+    <div id="center">
+      <div id="stage"></div>
+      <div id="toolbar" class="hidden">
+        <div class="seg" id="toolSeg">
+          <button data-t="inspect" class="on" title="Inspect: click to move the crosshair (I)">Inspect</button><button data-t="point" title="Point: record the values at a voxel (P)">Point</button><button data-t="line" title="Line: length and intensity profile (L)">Line</button><button data-t="sphere" title="Sphere: statistics of a spherical region (S)">Sphere</button>
+        </div>
+        <label class="hidden" id="radRow">r <input type="number" id="radIn" min="0" step="any" /> <span id="radUnit">µm</span></label>
       </div>
+      <div id="hello">
+        <h2>Open a 3D image</h2>
+        <div class="helloBtns">
+          <button data-act="openFile" class="primary">Open File…</button>
+          <button data-act="openFolder">Open OME-Zarr Folder…</button>
+          <button data-act="openUrl">Open URL…</button>
+        </div>
+        <p class="dim">or drop a file or .zarr folder here</p>
+        <div id="helloSamples"></div>
+        <p class="fmt">TIFF (plain, ImageJ, OME-TIFF, BigTIFF) · OME-Zarr (NGFF v0.4, v0.5) · zipped .ozx<br />Files are read by your browser and never uploaded. Other formats (CZI, LIF, ND2): save as OME-TIFF in Fiji or convert with <code>bioformats2raw</code>.</p>
+      </div>
+      <div id="dropHint" class="hidden">Drop to open</div>
     </div>
-  </aside>
 
-  <aside id="vright" class="panel hidden">
-    <div class="seg" id="toolSeg">
-      <button data-t="inspect" class="on" title="Click to move the crosshair (I)">Inspect</button><button data-t="point" title="Pin a point and record its values (P)">Point</button><button data-t="line" title="Distance and intensity profile between two points (L)">Line</button><button data-t="sphere" title="Region statistics in a sphere (S)">Sphere</button>
-    </div>
-    <p id="toolHint" class="dim"></p>
-    <label class="row hidden" id="radRow">Radius <input type="number" id="radIn" min="0" step="any" /> <span id="radUnit">µm</span></label>
-    <div id="slices"></div>
-    <div id="readout"><span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span></div>
-    <div id="measures">
-      <div class="mHead"><h3>Measurements</h3><button id="csvBtn" title="Download all measurements as CSV">Export CSV</button><button id="clearBtn">Clear</button></div>
-      <div id="mList"><p class="dim">None yet. Pick Point, Line or Sphere above.</p></div>
-      <div id="profileBox" class="hidden"><canvas id="profile" width="620" height="210"></canvas>
-        <div class="profFoot"><span id="profLab" class="dim"></span><button id="profCsv">Profile CSV</button></div></div>
-      <p class="dim" id="mNote"></p>
-    </div>
-  </aside>
+    <aside id="vright" class="dock hidden">
+      <div class="tabs" id="rtabs">
+        <button data-tab="views" class="on">Slices</button><button data-tab="meas">Measurements</button><button data-tab="objects">Objects</button><button data-tab="info">Image</button>
+      </div>
 
-  <div id="hello" class="panel">
-    <h2>Open your own 3D microscopy</h2>
-    <p>Load a 3D image from this computer or a URL: a TIFF stack (plain, ImageJ or OME-TIFF) or OME-Zarr (NGFF v0.4/v0.5). Files are read in place by your browser and are never uploaded.</p>
-    <ul>
-      <li><b>3D</b> maximum-intensity or translucent volume rendering, up to 4 channels, true voxel size</li>
-      <li><b>Slices</b> XY, YZ and XZ through a crosshair, with raw values under the cursor</li>
-      <li><b>VR</b> on a headset (Quest browser, Vision Pro, or a PC headset)</li>
-    </ul>
-    <p class="dim">Try a sample from the menu above, or drop a .tif file or .zarr folder anywhere on this page. Other formats (CZI, LIF, ND2): convert with <code>bioformats2raw</code> or save as OME-TIFF from Fiji.</p>
-  </div>
+      <div class="tab" data-tab="views">
+        <div id="slices"></div>
+        <div id="readout"><span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span></div>
+      </div>
 
-  <div id="vstatus" class="hidden"><div class="spinner"></div><span id="vstatusText"></span></div>
-  <div id="dropHint" class="hidden">Drop a .tif stack or a .zarr folder to open it</div>
+      <div class="tab hidden" data-tab="meas">
+        <p id="toolHint" class="dim"></p>
+        <div id="measures">
+          <div class="mHead"><h3>Results</h3><button id="csvBtn" title="All measurements as CSV">Export CSV</button><button id="clearBtn">Clear</button></div>
+          <div id="mList"><p class="dim">None yet. Choose Point, Line or Sphere in the toolbar.</p></div>
+          <div id="profileBox" class="hidden"><canvas id="profile" width="620" height="210"></canvas>
+            <div class="profFoot"><span id="profLab" class="dim"></span><button id="profCsv">Profile CSV</button></div></div>
+          <p class="dim" id="mNote"></p>
+        </div>
+      </div>
+
+      <div class="tab hidden" data-tab="objects">
+        <div id="segBox" class="hidden">
+          <p class="dim small">Segment bright structures (nuclei, cells, puncta) into separate 3D objects and measure them. Runs on this computer.</p>
+          <div class="form">
+            <label>Channel</label><select id="segCh"></select>
+            <label title="Gaussian blur before thresholding, to ignore noise">Smoothing σ</label><span><input type="number" id="segSmooth" min="0" step="any" /> <span class="segUnit">µm</span></span>
+            <label>Threshold</label><span class="thr"><input type="range" id="segThr" /> <span id="segThrL" class="num"></span></span>
+          </div>
+          <div class="segBtns"><button id="segPrev" title="Show what is above the threshold on the slices (magenta)">Preview</button><button id="segAuto" title="Pick the threshold automatically (Otsu's method)">Auto (Otsu)</button></div>
+          <label class="chk"><input type="checkbox" id="segSplit" checked /> Split touching objects</label>
+          <div class="form">
+            <label title="Typical object diameter, used to split touching objects. Leave blank to estimate it from the image">Typical size</label><span><input type="number" id="segDiam" min="0" step="any" /> <span class="segUnit">µm</span></span>
+            <label>Min. volume</label><span><input type="number" id="segMin" min="0" step="any" /> <span class="segUnit">µm</span>³</span>
+          </div>
+          <label class="chk"><input type="checkbox" id="segEdge" /> Exclude objects touching the image edge</label>
+          <button id="segRun" class="primary">Reconstruct</button>
+          <p id="segSum" class="small"></p>
+          <div id="segRes" class="hidden">
+            <label class="chk"><input type="checkbox" id="segShow" checked /> Surfaces <input type="range" id="segOp" min="0.2" max="1" step="0.05" value="1" title="Opacity" /></label>
+            <label class="chk"><input type="checkbox" id="segVol" checked /> Image</label>
+            <div id="segDetail" class="small"></div>
+            <div id="segTable"></div>
+            <div class="segBtns"><button id="segCsv" title="One row per object: position, volume, diameter, surface, intensity per channel, and the settings used">Objects CSV</button><button id="segLab" title="Label image: each voxel holds its object id (the id column of the CSV), 0 = background. ImageJ TIFF with voxel size; opens in Fiji, napari, MorphoLibJ">Labels TIFF</button><button id="segObj" title="All surfaces in physical units, one object per group (Blender, MeshLab, Fiji 3D Viewer)">Surfaces OBJ</button><button id="segClear">Clear</button></div>
+            <p id="segNote" class="dim small"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab hidden" data-tab="info">
+        <h2 id="dsName">Image</h2>
+        <dl id="dsInfo"></dl>
+        <details id="voxEdit"></details>
+        <div class="form">
+          <label>Resolution</label><select id="levelSel"></select>
+        </div>
+        <label class="row hidden" id="timeRow">Time <input type="range" id="timeSl" min="0" value="0" /> <span id="timeLab"></span></label>
+      </div>
+    </aside>
+  </main>
+
+  <footer id="statusbar">
+    <span id="sbPos"></span><span id="sbVals"></span>
+    <span class="grow"></span>
+    <span id="vstatus" class="hidden"><span class="spinner"></span><span id="vstatusText"></span></span>
+    <button id="sbWarn" class="hidden" data-act="voxel"></button><span id="sbVoxel"></span><span id="sbVR"></span>
+  </footer>
+
+  <dialog id="urlDlg">
+    <form id="openForm">
+      <h3>Open URL</h3>
+      <input id="urlIn" type="url" placeholder="https://…/image.ome.zarr  or  …/stack.tif" spellcheck="false" autocomplete="off" />
+      <p class="dim small">OME-Zarr (folder URL) or a TIFF file. The server must allow cross-origin requests (CORS).</p>
+      <div class="dlgBtns"><button type="button" value="cancel" data-close>Cancel</button><button type="submit" class="primary">Open</button></div>
+    </form>
+  </dialog>
+  <dialog id="keysDlg">
+    <h3>Keyboard shortcuts</h3>
+    <table class="keys">
+      <tr><td><kbd>⌘O</kbd></td><td>Open file</td></tr><tr><td><kbd>⇧⌘O</kbd></td><td>Open OME-Zarr folder</td></tr><tr><td><kbd>⌘L</kbd></td><td>Open URL</td></tr>
+      <tr><td><kbd>I</kbd> <kbd>P</kbd> <kbd>L</kbd> <kbd>S</kbd></td><td>Inspect, Point, Line, Sphere</td></tr>
+      <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>MIP, volume rendering</td></tr><tr><td><kbd>R</kbd></td><td>Reset 3D view</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Cancel the current line</td></tr><tr><td><kbd>⌫</kbd></td><td>Delete the selected measurement</td></tr>
+      <tr><td>Drag · Right-drag · Scroll</td><td>Rotate · pan · zoom (3D)</td></tr><tr><td>Scroll on a slice</td><td>Step through slices</td></tr>
+    </table>
+    <div class="dlgBtns"><button data-close class="primary">Close</button></div>
+  </dialog>
+  <dialog id="aboutDlg">
+    <h3>Neuron Lab Viewer</h3>
+    <p>Volume rendering, orthogonal slices, measurements and 3D object reconstruction for TIFF and OME-Zarr, in the browser. Files are read locally and never uploaded.</p>
+    <p class="dim small">All numbers (values, distances, volumes, object statistics) are computed from the raw voxels at the resolution level shown, in the voxel size of the file (or the one you set). Exports record the settings used. Segmentation is classical (smoothing, Otsu threshold, distance-transform watershed); check it against your data.</p>
+    <div class="dlgBtns"><button data-close class="primary">Close</button></div>
+  </dialog>
+
+  <input id="folderIn" type="file" webkitdirectory multiple hidden />
+  <input id="ozxIn" type="file" accept=".ozx,.zip,.tif,.tiff,.btf,.tf8" hidden />
   <div id="toast" class="hidden"></div>
   <script type="module" src="/src/viewer/viewer.js"></script>
 </body>

@@ -6,7 +6,7 @@ import { labelTiff } from './labeltiff.js';
 
 const golden = (id) => { const h = (id * 0.6180339887) % 1, s = 0.62, l = 0.58, a = s * Math.min(l, 1 - l), f = (k) => { const t = (k + h * 12) % 12; return l - a * Math.max(-1, Math.min(t - 3, 9 - t, 1)); }; return [f(0), f(8), f(4)]; };
 
-export function createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross }) {
+export function createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross, onChange = () => {} }) {
   const worker = new Worker(new URL('./seg.worker.js', import.meta.url), { type: 'module' });
   const G = { field: null, thr: null, range: null, res: null, sel: null, sort: ['volume', -1], busy: false, mesh: null };
   scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.5)); const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(1, 2, 3); scene.add(dl);
@@ -77,7 +77,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     const n = Z * Y * X;
     $('segSum').innerHTML = objs.length ? `<b>${objs.length.toLocaleString()}</b> objects${m.seeds ? ` (split from ${m.seeds.toLocaleString()} centres)` : ''} · median volume <b>${fmtN(q(0.5))}</b> ${unit()}³ (middle half ${fmtN(q(0.25))}–${fmtN(q(0.75))}) · ${(100 * m.fg / n).toFixed(1)}% of voxels above threshold`
       : 'No objects. Lower the threshold or the minimum size.';
-    $('segRes').classList.toggle('hidden', !objs.length);
+    $('segRes').classList.toggle('hidden', !objs.length); onChange();
     $('segNote').textContent = `Threshold ${fmtN(m.thr)} on ${chans()[G.params.c].label} after ${G.params.sigma ? `Gaussian smoothing (σ ${G.params.sigma} ${unit()})` : 'no smoothing'}; holes filled in each slice${G.params.split ? `; touching objects split where the distance map has separate peaks at least ${fmtN(0.15 * (m.diameter || 0))} ${unit()} deep (h-maxima, 0.15 × typical size)` : ''}. Volumes and intensities come from the voxels (level ${S.L}); surface area is measured on the smoothed surface and is an estimate.${m.mesh.triangles > 3e6 ? ' Many triangles: the 3D view may be slow.' : ''}`;
     table();
   }
@@ -117,7 +117,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, $, toast, statu
     select(G.mesh.geometry.attributes.oid.array[hit.face.a], true); return true;
   }
   function disposeMesh() { if (G.mesh) { vol.mesh.remove(G.mesh); G.mesh.geometry.dispose(); G.mesh.material.dispose(); G.mesh = null; } }
-  function clear() { disposeMesh(); G.res = null; G.sel = null; $('segRes').classList.add('hidden'); $('segSum').textContent = ''; $('segDetail').innerHTML = ''; slices.setOverlay(null); vol.mesh.material.visible = true; $('segVol').checked = true; }
+  function clear() { disposeMesh(); G.res = null; G.sel = null; $('segRes').classList.add('hidden'); $('segSum').textContent = ''; $('segDetail').innerHTML = ''; slices.setOverlay(null); vol.mesh.material.visible = true; $('segVol').checked = true; onChange(); }
 
   // ---------- exports ----------
   function csv() {

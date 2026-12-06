@@ -1,4 +1,5 @@
-// Neuron Lab Viewer: open OME-Zarr images (URL, local folder, .ozx) and explore them in 3D, in slices and in VR.
+// Neuron Lab Viewer: open TIFF and OME-Zarr images (file, folder, URL) and explore them in 3D, in slices and in VR.
+// Layout follows desktop scientific viewers: menu bar, layers dock, canvas with a tool bar, tabbed side dock, status bar.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { openImage, storeFromUrl, storeFromFiles, storeFromZipFile, levelGeometry, chooseLevel, loadChannel, stats } from './omezarr.js';
@@ -20,11 +21,11 @@ const BUDGET = 256 ** 3, HARD_MAX = 640 ** 3;
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
-renderer.setClearColor(0x05070a);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x000000);
 $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.005, 100);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.005, 100);
 camera.position.set(0.55, 0.35, 1.9);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.1;
 const vol = createVolume(); scene.add(vol.group); vol.group.visible = false;
@@ -34,9 +35,12 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (renderer.xr.isPresenting) vr.render(scene, dt); else { controls.update(); renderer.render(scene, camera); }
 });
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+// the canvas fills its docked area, not the window
+const fit = () => { const w = $('stage').clientWidth, h = $('stage').clientHeight; if (!w || !h) return; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); };
+new ResizeObserver(fit).observe($('stage')); fit();
 
 // ---------- state ----------
+const UI = { left: true, right: true }; // panels shown
 const S = { img: null, L: 0, t: 0, geo: null, chans: [], gamma: 1, loadId: 0 };
 const slices = createSlices($('slices'), { onCross: (p) => vol.setCross(...p, S.geo.shape), onHover: showReadout, onPick: (p) => handlePick(p, false) });
 
@@ -108,7 +112,9 @@ async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
   else vol.setCross(...p, geo.shape);
   S.prevShape = geo.shape; S.slicesReady = true;
   buildInfo(); buildChannels(); buildCrop(); applyAll(); defaultRadius(); refreshMeasures(); if (!preview) seg.setup();
-  $('vleft').classList.remove('hidden'); $('vright').classList.remove('hidden');
+  $('vleft').classList.toggle('hidden', !UI.left); $('vright').classList.toggle('hidden', !UI.right); $('toolbar').classList.remove('hidden');
+  $('mbTitle').textContent = img.name; document.title = `${img.name} · Neuron Lab Viewer`;
+  $('sbVoxel').textContent = `${geo.shape.slice().reverse().join('×')} · ${geo.voxel.slice().reverse().map((v) => +v.toPrecision(3)).join('×')} ${img.unitKnown ? 'µm' : 'units'} · level ${S.L}`;
   S.statusBase = preview ? S.statusBase : ''; status(preview ? 'Preview shown · loading full resolution…' : '');
 }
 
@@ -135,6 +141,7 @@ function buildInfo() {
     <div class="row">${['x', 'y', 'z'].map((k, i) => `<label>${k} <input type="number" min="0" step="any" id="vox_${k}" value="${known ? +v0[i].toPrecision(4) : ''}" placeholder="µm"></label>`).join('')}
     <button id="voxApply">Apply</button></div><p class="dim">Pixel size in x and y, and the step between slices in z, in micrometres. Find them in the microscope's acquisition settings.</p>`;
   if (!known || zWarn) box.open = true;
+  $('sbWarn').classList.toggle('hidden', known && !zWarn); $('sbWarn').textContent = !known ? '⚠ No voxel size: measurements in pixels · Set…' : '⚠ z step not in file (assumed = x) · Check…';
   $('voxApply').onclick = () => {
     const want = ['z', 'y', 'x'].map((k) => +$(`vox_${k}`).value);
     if (want.some((w) => !(w > 0))) { toast('Enter all three sizes in µm'); return; }
@@ -159,25 +166,43 @@ function buildTime() {
 let timeT = 0;
 $('timeSl').oninput = (e) => { $('timeLab').textContent = `${e.target.value} / ${S.img.nT - 1}`; clearTimeout(timeT); timeT = setTimeout(() => { S.t = +e.target.value; loadLevel(S.L).catch((err) => toast(err.message)); }, 300); };
 
+const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+// Layers, as in napari: one row per channel (and one for reconstructed objects); the selected layer shows its controls
 function buildChannels() {
   const el = $('chanList'); el.innerHTML = '';
-  S.chans.slice(0, MAXC).forEach((ch, c) => {
-    if (!ch.raw) return;
-    const { min, max } = ch.st, step = ch.raw instanceof Float32Array || ch.raw instanceof Float64Array ? (max - min) / 1000 || 0.001 : 1;
-    const d = document.createElement('div'); d.className = 'chan';
-    d.innerHTML = `<div class="chHead"><input type="checkbox" ${ch.on ? 'checked' : ''} class="on" title="Show"/><input type="color" value="${ch.color}" class="col" title="Colour"/>
-      <span class="chName">${ch.label}</span><button class="auto" title="Reset contrast to the 0.5–99.9% range">Auto</button></div>
-      <div class="win"><input type="range" class="lo" min="${min}" max="${max}" step="${step}" value="${ch.win[0]}"/><input type="range" class="hi" min="${min}" max="${max}" step="${step}" value="${ch.win[1]}"/></div>
-      <div class="winLab"><span class="loL"></span><label class="inv"><input type="checkbox" class="invC" ${ch.invert ? 'checked' : ''}/> invert</label><span class="hiL"></span></div>`;
-    const q = (s) => d.querySelector(s), lab = () => { q('.loL').textContent = fmtVal(ch.win[0]); q('.hiL').textContent = fmtVal(ch.win[1]); };
-    q('.on').onchange = (e) => { ch.on = e.target.checked; applyAll(); };
-    q('.col').oninput = (e) => { ch.color = e.target.value; applyAll(); };
+  const live = S.chans.slice(0, MAXC).map((ch, c) => [ch, c]).filter(([ch]) => ch.raw);
+  if (S.selLayer == null || (S.selLayer !== 'obj' && !S.chans[S.selLayer]?.raw)) S.selLayer = live[0]?.[1] ?? null;
+  if (S.selLayer === 'obj' && !seg.G.res) S.selLayer = live[0]?.[1] ?? null;
+  const row = (sel, inner) => { const d = document.createElement('div'); d.className = 'layer' + (sel ? ' sel' : ''); d.innerHTML = inner; el.append(d); return d; };
+  if (seg.G.res) { // labels layer (on top, as in napari)
+    const sel = S.selLayer === 'obj', on = $('segShow').checked;
+    const d = row(sel, `<div class="lrow"><button class="eye ${on ? '' : 'off'}" title="Show surfaces">${EYE}</button><span class="swatch" style="background:conic-gradient(#e6a 0 25%,#6be 0 50%,#ad6 0 75%,#fc6 0)"></span><span class="lname">Objects</span><span class="lkind">labels · ${seg.G.res.objs.length}</span></div>
+      ${sel ? `<div class="lctl"><label class="row">Opacity <input type="range" class="op" min="0.2" max="1" step="0.05" value="${$('segOp').value}"/></label><div class="lfoot"><span class="grow dim">Table and exports in Objects</span><button class="tbl">Open</button></div></div>` : ''}`);
+    d.querySelector('.eye').onclick = (e) => { e.stopPropagation(); $('segShow').click(); buildChannels(); };
+    d.querySelector('.lrow').onclick = () => { S.selLayer = 'obj'; buildChannels(); };
+    if (sel) { d.querySelector('.op').oninput = (e) => { $('segOp').value = e.target.value; $('segOp').dispatchEvent(new Event('input')); }; d.querySelector('.tbl').onclick = () => showTab('objects'); }
+  }
+  for (const [ch, c] of live) {
+    const sel = S.selLayer === c, { min, max } = ch.st, step = ch.raw instanceof Float32Array || ch.raw instanceof Float64Array ? (max - min) / 1000 || 0.001 : 1;
+    const d = row(sel, `<div class="lrow"><button class="eye ${ch.on ? '' : 'off'}" title="Show">${EYE}</button><input type="color" class="swatch" value="${ch.color}" title="Colour"/><span class="lname">${ch.label}</span><span class="lkind">image</span></div>
+      ${sel ? `<div class="lctl"><div class="dim">Contrast limits</div><div class="clim"><input type="number" class="loN" step="any"/><input type="number" class="hiN" step="any"/></div>
+        <div class="win"><input type="range" class="lo" min="${min}" max="${max}" step="${step}" value="${ch.win[0]}"/><input type="range" class="hi" min="${min}" max="${max}" step="${step}" value="${ch.win[1]}"/></div>
+        <div class="lfoot"><label class="chk"><input type="checkbox" class="invC" ${ch.invert ? 'checked' : ''}/> Invert</label><span class="grow"></span><button class="auto" title="Contrast limits from the 0.5–99.9 percentiles">Auto</button></div>
+        <div class="dim small">Data range ${fmtVal(min)} – ${fmtVal(max)} · ${S.img.levels[S.L].dtype}</div></div>` : ''}`);
+    const q = (k) => d.querySelector(k);
+    q('.eye').onclick = (e) => { e.stopPropagation(); ch.on = !ch.on; applyAll(); buildChannels(); };
+    q('.swatch').onclick = (e) => e.stopPropagation(); q('.swatch').oninput = (e) => { ch.color = e.target.value; applyAll(); };
+    q('.lrow').onclick = () => { S.selLayer = c; buildChannels(); };
+    if (!sel) continue;
+    const lab = () => { q('.loN').value = +(+ch.win[0]).toPrecision(6); q('.hiN').value = +(+ch.win[1]).toPrecision(6); q('.lo').value = ch.win[0]; q('.hi').value = ch.win[1]; };
     q('.invC').onchange = (e) => { ch.invert = e.target.checked; applyAll(); };
     q('.lo').oninput = (e) => { ch.win[0] = Math.min(+e.target.value, ch.win[1]); lab(); applyAll(); };
     q('.hi').oninput = (e) => { ch.win[1] = Math.max(+e.target.value, ch.win[0]); lab(); applyAll(); };
-    q('.auto').onclick = () => { ch.win = [ch.st.lo, ch.st.hi]; q('.lo').value = ch.win[0]; q('.hi').value = ch.win[1]; lab(); applyAll(); };
-    lab(); el.append(d);
-  });
+    q('.loN').onchange = (e) => { const v = +e.target.value; if (isFinite(v)) ch.win[0] = Math.min(v, ch.win[1]); lab(); applyAll(); };
+    q('.hiN').onchange = (e) => { const v = +e.target.value; if (isFinite(v)) ch.win[1] = Math.max(v, ch.win[0]); lab(); applyAll(); };
+    q('.auto').onclick = () => { ch.win = [ch.st.lo, ch.st.hi]; lab(); applyAll(); };
+    lab();
+  }
 }
 const fmtVal = (v) => (Number.isInteger(v) ? String(v) : Math.abs(v) >= 100 ? v.toFixed(1) : v.toPrecision(3));
 
@@ -232,6 +257,8 @@ function showReadout(p, vals) {
   $('readout').innerHTML = `<div><b>x</b> ${p[2]} <b>y</b> ${p[1]} <b>z</b> ${p[0]} <span class="dim">voxel, level ${S.L}</span></div>
     <div class="dim">${pos.slice().reverse().map((v) => fmtUm(v, known)).join(', ')}</div>
     ${vals.map((v, i) => `<div><i style="background:${chans[i].color}"></i>${chans[i].label}: <b>${fmtVal(v)}</b></div>`).join('')}`;
+  $('sbPos').textContent = `x ${p[2]}  y ${p[1]}  z ${p[0]}  (${pos.slice().reverse().map((v) => fmtUm(v, known)).join(', ')})`;
+  $('sbVals').innerHTML = vals.map((v, i) => `<i style="background:${chans[i].color}"></i>${fmtVal(v)}`).join('');
 }
 
 // ---------- measuring tools ----------
@@ -284,7 +311,7 @@ function handlePick(p, from3D) {
 }
 function addMeasure(m) {
   m.id = M.next++; m.color = COLS[(m.id - 1) % COLS.length]; m.name = `${{ point: 'Point', line: 'Line', sphere: 'Sphere' }[m.type]} ${m.id}`;
-  M.list.push(m); M.sel = m.id; refreshMeasures();
+  M.list.push(m); M.sel = m.id; refreshMeasures(); showTab('meas');
 }
 function compute(m) {
   const ch = liveChans(), g = S.geo;
@@ -375,7 +402,7 @@ let downAt = null;
 renderer.domElement.addEventListener('pointerdown', (e) => (downAt = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || !S.geo || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
-  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  const rc = renderer.domElement.getBoundingClientRect(), ndc = new THREE.Vector2(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
   vol.mesh.updateMatrixWorld();
   if (M.tool === 'inspect' && seg.pick(ndc)) return; // clicked a reconstructed object
   const chans = liveChans().map((c) => ({ raw: c.raw, on: c.on, win: c.winRaw }));
@@ -383,7 +410,15 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (p) handlePick(p, true); else if (M.tool !== 'inspect') toast('Nothing visible there. Click on a bright structure.', 2000);
 });
 addEventListener('keydown', (e) => {
-  if (e.target.closest?.('input, select, textarea')) return;
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); act(e.shiftKey ? 'openFolder' : 'openFile'); return; }
+  if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); act('openUrl'); return; }
+  if (e.target.closest?.('input, select, textarea, dialog')) return;
+  if (mod || e.altKey) return;
+  if (e.key === 'Escape') closeMenus();
+  if (e.key === '?') { act('keys'); return; }
+  if (S.geo && (e.key === '1' || e.key === '2')) { setMode(+e.key - 1); return; }
+  if (S.geo && e.key.toLowerCase() === 'r') { act('reset'); return; }
   if (e.key === 'Escape' && M.pending) { M.pending = null; refreshMeasures(); }
   const t = { i: 'inspect', p: 'point', l: 'line', s: 'sphere' }[e.key.toLowerCase()]; if (t && S.geo) setTool(t);
   if ((e.key === 'Delete' || e.key === 'Backspace') && M.sel) { M.list = M.list.filter((m) => m.id !== M.sel); M.sel = null; refreshMeasures(); }
@@ -391,12 +426,14 @@ addEventListener('keydown', (e) => {
 setTool('inspect');
 
 // ---------- sources ----------
-SAMPLES.forEach((s, i) => $('samples').insertAdjacentHTML('beforeend', `<option value="${i}">${s.name}</option>`));
-$('samples').onchange = (e) => { const s = SAMPLES[+e.target.value]; e.target.value = ''; if (!s) return; $('urlIn').value = s.url; openSource(storeFromUrl(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
+const openSample = (s) => { $('urlIn').value = s.url; openSource(storeFromUrl(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
+$('helloSamples').innerHTML = '<div class="lab">Sample data (OME-Zarr, streamed)</div>';
+SAMPLES.forEach((s) => {
+  const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => { closeMenus(); openSample(s); }; $('sampleMenu').append(b);
+  const h = document.createElement('button'); h.textContent = s.name; h.onclick = () => openSample(s); $('helloSamples').append(h);
+});
 const fromUrlAny = (u) => (isTiffName(u.split('?')[0]) ? { tiff: { url: u } } : storeFromUrl(u));
-$('openForm').onsubmit = (e) => { e.preventDefault(); const u = $('urlIn').value.trim(); if (u) openSource(fromUrlAny(u), { url: u }); };
-$('folderBtn').onclick = () => $('folderIn').click();
-$('ozxBtn').onclick = () => $('ozxIn').click();
+$('openForm').onsubmit = (e) => { e.preventDefault(); const u = $('urlIn').value.trim(); if (!u) return; $('urlDlg').close(); openSource(fromUrlAny(u), { url: u }); };
 $('folderIn').onchange = (e) => {
   const files = [...e.target.files]; if (!files.length) return;
   try { openSource(storeFromFiles(files.map((f) => ({ path: f.webkitRelativePath || f.name, file: f })))); } catch (err) { toast(err.message, 7000); }
@@ -426,5 +463,54 @@ addEventListener('drop', async (e) => {
 
 const qs = new URLSearchParams(location.search).get('url');
 if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(fromUrlAny(qs), { url: qs, invert: smp?.invert, mode: smp?.mode }); } }
-const seg = createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross: (p) => { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); } });
+const seg = createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross: (p) => { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); },
+  onChange: () => { if (seg.G.res) S.selLayer = 'obj'; if (S.geo) buildChannels(); } });
+// ---------- application shell: menus, tabs, panels ----------
+const closeMenus = () => document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open'));
+function syncMenus() {
+  const has = { image: !!S.geo, meas: M.list.length > 0, objects: !!seg.G.res };
+  document.querySelectorAll('.dd [data-need]').forEach((b) => (b.disabled = !has[b.dataset.need]));
+  const on = { mode0: vol.uniforms.uMode.value === 0, mode1: vol.uniforms.uMode.value === 1, cross: $('crossChk').checked, surf: $('segShow').checked, left: UI.left, right: UI.right,
+    'tool-inspect': M.tool === 'inspect', 'tool-point': M.tool === 'point', 'tool-line': M.tool === 'line', 'tool-sphere': M.tool === 'sphere' };
+  document.querySelectorAll('.dd [data-act]').forEach((b) => b.classList.toggle('on', !!on[b.dataset.act]));
+}
+document.querySelectorAll('.menu > .mtop').forEach((b) => {
+  b.onclick = (e) => { e.stopPropagation(); const m = b.parentElement, was = m.classList.contains('open'); closeMenus(); if (!was) { syncMenus(); m.classList.add('open'); } };
+  b.onmouseenter = () => { if (document.querySelector('.menu.open') && !b.parentElement.classList.contains('open')) { closeMenus(); syncMenus(); b.parentElement.classList.add('open'); } };
+});
+addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu')) closeMenus(); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { closeMenus(); act(b.dataset.act); } });
+document.querySelectorAll('dialog [data-close]').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
+
+function showTab(t) {
+  if (!UI.right) { UI.right = true; if (S.geo) $('vright').classList.remove('hidden'); }
+  document.querySelectorAll('#rtabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('#vright .tab').forEach((d) => d.classList.toggle('hidden', d.dataset.tab !== t));
+}
+$('rtabs').onclick = (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); };
+const click = (id) => $(id).click();
+function act(a) {
+  if (a === 'openFile') return click('ozxIn');
+  if (a === 'openFolder') return click('folderIn');
+  if (a === 'openUrl') { $('urlDlg').showModal(); $('urlIn').select(); return; }
+  if (a === 'keys') return $('keysDlg').showModal();
+  if (a === 'about') return $('aboutDlg').showModal();
+  if (!S.geo && !['left', 'right'].includes(a)) return;
+  if (a === 'expMeas') return click('csvBtn');
+  if (a === 'expObj') return click('segCsv');
+  if (a === 'expLab') return click('segLab');
+  if (a === 'expMesh') return click('segObj');
+  if (a === 'shot') { renderer.render(scene, camera); renderer.domElement.toBlob((b) => { const u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = `${fileBase()}_3d.png`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }, 'image/png'); return; }
+  if (a === 'mode0' || a === 'mode1') return setMode(+a.slice(4));
+  if (a === 'cross') { $('crossChk').click(); return; }
+  if (a === 'surf') { $('segShow').click(); buildChannels(); return; }
+  if (a === 'left' || a === 'right') { UI[a] = !UI[a]; if (S.geo) $(a === 'left' ? 'vleft' : 'vright').classList.toggle('hidden', !UI[a]); return; }
+  if (a === 'reset') { camera.position.set(0.55, 0.35, 1.9); controls.target.set(0, 0, 0); controls.update(); return; }
+  if (a.startsWith('tool-')) return setTool(a.slice(5));
+  if (a === 'recon') return showTab('objects');
+  if (a === 'voxel') { showTab('info'); $('voxEdit').open = true; return; }
+}
+// the WebXR button lives in the status bar, and only when a headset is available
+{ const vb = $('vrBtn'); if (vb) { $('sbVR').append(vb); const chk = () => vb.classList.toggle('hidden', /NOT|ONLY|ALLOWED/i.test(vb.textContent) || vb.style.display === 'none'); new MutationObserver(chk).observe(vb, { childList: true, characterData: true, subtree: true, attributes: true }); chk(); } }
+
 window.__viewer = { S, M, vol, slices, camera, controls, renderer, scene, openSource, storeFromUrl, handlePick, setTool, seg };

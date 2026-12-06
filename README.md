@@ -96,6 +96,10 @@ ribosome, pore and ADAR2, intron lengths, chain folding and the timing (each ste
 ## Viewer: open your own OME-Zarr or TIFF
 `/viewer.html` (linked from the tour) opens OME-Zarr images (NGFF v0.4 / zarr v2 and v0.5 / zarr v3, including sharded
 arrays) from a URL, a local `.zarr` folder (button or drag and drop; read in place, nothing is uploaded), or a zipped `.ozx`.
+Layout follows desktop scientific viewers (napari, Fiji): a menu bar (File, View, Analyze, Help, with the usual
+shortcuts), a layers list (one row per channel with visibility, colour and contrast limits; reconstructed objects appear as
+a labels layer), the 3D canvas with a tool bar (Inspect, Point, Line, Sphere), a tabbed side panel (Slices, Measurements,
+Objects, Image) and a status bar with cursor position, raw values, voxel size and metadata warnings.
 It also opens TIFF stacks: plain multi-page TIFF, ImageJ hyperstacks (channels, slices, frames, spacing, unit), OME-TIFF
 (dimension order, physical sizes, channel names and colours) and BigTIFF, from a file or URL. A TIFF is read whole into
 memory (up to ~2 billion voxels per channel); coarser levels are made by block averaging. Multi-file OME-TIFF and >4 GB
