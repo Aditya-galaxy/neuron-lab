@@ -128,3 +128,4 @@ body.probe #toast { top: auto; bottom: 92px; }
 #genePanel .legend i { margin-left: 2px; }
 body.gene #molPanel { display: none !important; }
 .deeper.alt { margin-top: 6px; background: #2c2d31; border-color: #45474d; }
+#top .logo { display: inline-flex; align-items: center; gap: 7px; } #top .logo .mark { display: block; }

@@ -4,12 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Neuron Lab Viewer</title>
-  <meta name="description" content="Open 3D microscopy (TIFF, OME-TIFF, OME-Zarr) in the browser: volume rendering, orthogonal slices, measurements and 3D object reconstruction. Files stay on your computer." />
+  <meta name="description" content="Open 3D microscopy (TIFF, OME-TIFF, OME-Zarr) and Neuroglancer EM volumes in the browser: slices, volume rendering, measurements, 3D reconstruction and cell labels. Local files stay on your computer." />
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/brand/icon-180.png" type="image/png" sizes="180x180" />
+  <link rel="apple-touch-icon" href="/brand/icon-180.png" />
+  <meta name="theme-color" content="#17181b" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Neuron Lab" />
+  <meta property="og:title" content="Neuron Lab Viewer" />
+  <meta property="og:description" content="Open 3D microscopy (TIFF, OME-TIFF, OME-Zarr) and Neuroglancer EM volumes in the browser: slices, volume rendering, measurements, 3D reconstruction and cell labels. Local files stay on your computer." />
+  <meta property="og:url" content="https://neuronlab.web.app/viewer" />
+  <meta property="og:image" content="https://neuronlab.web.app/img/fig-circuit.jpg" />
+  <meta property="og:image:alt" content="148 proofread neurons from mouse visual cortex (MICrONS) rendered from their surface meshes" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="/src/viewer/viewer.css" />
 </head>
 <body class="viewer">
   <header id="menubar">
-    <a class="appname" href="/" title="Neuron Lab home">Neuron Lab Viewer</a>
+    <a class="appname" href="/" title="Neuron Lab home"><img class="mark" src="/brand/mark.svg" alt="" width="17" height="19" />Neuron Lab <span class="sub">Viewer</span></a>
     <nav id="menus">
       <div class="menu"><button class="mtop">File</button><div class="dd">
         <button data-act="openFile">Open File…<kbd>⌘O</kbd></button>
@@ -88,6 +100,7 @@
         <label class="hidden" id="radRow">r <input type="number" id="radIn" min="0" step="any" /> <span id="radUnit">µm</span></label>
       </div>
       <div id="hello">
+        <img class="helloMark" src="/brand/mark.svg" alt="" width="44" height="50" />
         <h2>Open a 3D image</h2>
         <div class="helloBtns">
           <button data-act="openFile" class="primary">Open File…</button>

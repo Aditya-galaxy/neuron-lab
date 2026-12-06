@@ -77,3 +77,4 @@ table.data tr.ref td { color: var(--dim); }
   .nav nav { display: none; }
 }
 @media (max-width: 560px) { .grid4 { grid-template-columns: 1fr; } }
+.logo { display: inline-flex; align-items: center; gap: 9px; } .logo .mark { display: block; }

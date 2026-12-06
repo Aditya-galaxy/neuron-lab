@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 2.5 24 27">
+  <!-- Neuron Lab mark: an imaging volume (cube) holding a pyramidal neuron -->
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 4 26.4 10v12L16 28 5.6 22V10Z" stroke="#7a8392" stroke-width="1.9"/>
+    <path d="M16 17V9.4m0 3-3.4-3.6m3.4 1.2 2.6-3M14.4 20.4l-3.6 2.4m6.8-2.4 3.4 2" stroke="#4f8ef7" stroke-width="2.2"/>
+  </g>
+  <path d="M16 15.6 19.4 21h-6.8Z" fill="#4f8ef7" stroke="#4f8ef7" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>
