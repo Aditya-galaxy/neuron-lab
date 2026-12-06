@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Human zoom · Neuron Lab</title>
+  <meta name="description" content="Zoom from a whole human brain (BigBrain, 20 µm sections) into a cubic millimetre of human temporal cortex (H01 electron microscopy): every image is measured data, with each change of specimen stated." />
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/brand/icon-180.png" type="image/png" sizes="180x180" />
+  <link rel="apple-touch-icon" href="/brand/icon-180.png" />
+  <meta name="theme-color" content="#17181b" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Neuron Lab" />
+  <meta property="og:title" content="Human zoom · Neuron Lab" />
+  <meta property="og:description" content="From a whole human brain to its cell bodies and blood vessels, in measured data: BigBrain and H01." />
+  <meta property="og:url" content="https://neuronlab.web.app/zoom" />
+  <meta property="og:image" content="https://neuronlab.web.app/img/zoom.jpg" />
+  <meta property="og:image:alt" content="49,364 cell bodies of human temporal cortex (H01) coloured by cortical layer" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="/src/zoom/zoom.css" />
+</head>
+<body>
+  <div id="stageBrain" class="stage on"></div>
+  <div id="stageBlock" class="stage"></div>
+  <div id="labels"></div>
+
+  <header id="top">
+    <a class="logo" href="/"><img class="mark" src="/brand/mark.svg" alt="" width="17" height="19" />Neuron Lab</a>
+    <nav class="site"><a href="/">Home</a><a href="/viewer">Viewer</a><a href="/tour">Cortex tour</a><a href="/zoom" class="cur">Human zoom</a></nav>
+    <span class="stats" id="specimen">Human brain · BigBrain → H01</span>
+  </header>
+
+  <section id="caption" class="panel" aria-live="polite">
+    <div class="step"><span id="stepNo">1</span> / <span id="stepAll">8</span></div>
+    <h1 id="capTitle">Loading…</h1>
+    <p id="capBody"></p>
+    <details id="capMore" open><summary>Data, method and licence</summary><dl id="capData"></dl></details>
+    <div class="nav">
+      <button id="back" disabled>Back</button>
+      <button id="next" class="p" disabled>Next</button>
+    </div>
+  </section>
+
+  <div id="scale" class="panel">
+    <div id="bar"><span></span></div>
+    <div id="barLabel">–</div>
+    <div id="fov">–</div>
+  </div>
+
+  <div id="card" class="hidden" role="dialog" aria-labelledby="cardTitle">
+    <div class="inner">
+      <div class="kicker">Specimen jump</div>
+      <h2 id="cardTitle">From one person to another</h2>
+      <div class="two">
+        <div><h3>Before: BigBrain</h3><p id="cardA"></p></div>
+        <div class="arrow">→</div>
+        <div><h3>After: H01</h3><p id="cardB"></p></div>
+      </div>
+      <p class="why" id="cardWhy"></p>
+    </div>
+  </div>
+
+  <div id="loading">Loading measured data…</div>
+  <script type="module" src="/src/zoom/zoom.js"></script>
+</body>
+</html>

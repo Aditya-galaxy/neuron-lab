@@ -1,0 +1,346 @@
+// Human zoom, milestone 1: a whole human brain (BigBrain) down to the cell bodies and vessels of H01.
+// Two scenes in their own units (brain in mm, H01 block in µm), each with its own renderer, cross-faded at the
+// specimen jump. Everything drawn is measured data built by scripts/build_zoom_m1.py; display choices are captioned.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+
+const D = '/data/zoom/';
+const $ = (id) => document.getElementById(id);
+const FOV = 35, TAN = Math.tan((FOV * Math.PI) / 360);
+const UNIT_NM = { brain: 1e6, block: 1e3 }; // one scene unit in nm
+const WHOLE_BRAIN_MM = 150; // reference width for the "× zoom" readout
+
+let M, OV;
+const S = {}; // per-scene: renderer, scene, camera, controls, el
+let active = 'brain', step = -1, anim = null;
+
+/* ---------- data ---------- */
+async function bin(name) { return new Uint8Array(await (await fetch(D + name)).arrayBuffer()); }
+function arr(buf, spec) {
+  const [o, dt, sh] = spec, n = sh.reduce((a, b) => a * b, 1);
+  const T = { uint16: Uint16Array, uint32: Uint32Array, uint8: Uint8Array, float32: Float32Array }[dt];
+  return new T(buf.buffer, buf.byteOffset + o, n);
+}
+const deq = (q, lo, hi) => { const p = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const k = i % 3; p[i] = lo[k] + (q[i] / 65535) * (hi[k] - lo[k]); } return p; };
+const tex = (url) => new Promise((res) => new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; res(t); }));
+
+/* ---------- scenes ---------- */
+function makeScene(key, el, near, far) {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.localClippingEnabled = true;
+  el.appendChild(r.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(FOV, 1, near, far); camera.position.set(0, 0, 1);
+  const controls = new OrbitControls(camera, r.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.12; controls.zoomSpeed = 1.2; controls.screenSpacePanning = true;
+  controls.addEventListener('start', () => { anim = null; });
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x404048, 1.6));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.6); camera.add(dl); dl.position.set(0.4, 0.6, 1); scene.add(camera);
+  S[key] = { r, scene, camera, controls, el };
+}
+
+const brain = {}; // meshes and planes of the brain scene
+function buildBrain(buf, t80, t20) {
+  const B = M.brain, [lo, hi] = B.bbox_mm, sc = S.brain.scene;
+  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), M.section.overview.y_mm_centre); // keeps y <= section
+  brain.clip = clip;
+  const cols = { 0: [0.80, 0.77, 0.73], 1: [0.80, 0.62, 0.40], 2: [0.98, 0.62, 0.14] };
+  brain.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, clippingPlanes: [], side: THREE.FrontSide });
+  for (const side of ['left', 'right']) {
+    const P = deq(arr(buf, B.arrays[side + '_pos']), lo, hi), T = arr(buf, B.arrays[side + '_tri']), R = arr(buf, B.arrays[side + '_region']);
+    const C = new Float32Array(P.length);
+    for (let i = 0; i < R.length; i++) C.set(cols[R[i]], i * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    g.setIndex(new THREE.BufferAttribute(T instanceof Uint16Array ? new Uint16Array(T) : new Uint32Array(T), 1)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, brain.mat); sc.add(m); brain[side] = m;
+  }
+  // The real section, placed where it was cut: x across, z up, at its y. White background (no tissue) made transparent;
+  // tissue shown with a linear contrast stretch (display only, stated in the caption).
+  const secMat = (t, lift) => new THREE.ShaderMaterial({
+    uniforms: { map: { value: t }, op: { value: 1 } }, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: `uniform sampler2D map; uniform float op; varying vec2 vUv;
+      void main(){ float v = texture2D(map, vUv).r; float a = 1. - smoothstep(.915, .945, v);
+        float c = clamp((v - .35) / (.95 - .35), 0., 1.); gl_FragColor = vec4(vec3(c), a * op); }`,
+    polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -lift,
+  });
+  const plane = (s, t, lift, dy) => {
+    const w = s.x_mm[1] - s.x_mm[0], h = s.z_mm[1] - s.z_mm[0];
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), secMat(t, lift));
+    m.rotation.x = Math.PI / 2; // plane +y (image top, superior) -> world +z; plane +x -> world +x
+    m.position.set((s.x_mm[0] + s.x_mm[1]) / 2, s.y_mm_centre + dy, (s.z_mm[0] + s.z_mm[1]) / 2);
+    m.renderOrder = 2 + lift; sc.add(m); return m;
+  };
+  brain.sec80 = plane(M.section.overview, t80, 1, 0.01);
+  brain.sec20 = plane(M.section.detail, t20, 2, 0.03);
+  // DKT middle temporal gyrus where the full-resolution pial surface crosses this plane
+  const y = M.section.overview.y_mm_centre + 0.05, pts = [];
+  for (const side of ['left', 'right']) { const a = OV[side].mtg; for (let i = 0; i < a.length; i += 2) pts.push(a[i], y, a[i + 1]); }
+  const lg = new LineSegmentsGeometry(); lg.setPositions(pts);
+  brain.mtgMat = new LineMaterial({ color: 0xffa424, linewidth: 3, transparent: true, depthTest: false });
+  brain.mtg = new LineSegments2(lg, brain.mtgMat); brain.mtg.renderOrder = 6; sc.add(brain.mtg);
+  // hemisphere labels on the section (seen from the front, the left hemisphere is on the viewer's right)
+  const zl = M.section.overview.z_mm[1] - 12;
+  brain.sideLabels = [['Left hemisphere', -45], ['Right hemisphere', 45]].map(([t, x]) => {
+    const el = document.createElement('div'); el.className = 'lab side'; el.textContent = t; el.style.opacity = 0; $('labels').appendChild(el);
+    return { el, p: new THREE.Vector3(x, y, zl) };
+  });
+  // anterior-third MTG centroid on the left hemisphere (for the temporal-lobe view)
+  const L = brain.left.geometry.attributes.position.array, R = arr(buf, B.arrays.left_region); const c = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < R.length; i++) if (R[i] === 2) { c[0] += L[i * 3]; c[1] += L[i * 3 + 1]; c[2] += L[i * 3 + 2]; n++; }
+  brain.mtgC = new THREE.Vector3(c[0] / n, c[1] / n, c[2] / n);
+  brain.centre = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+  // MTG centroid in the section plane (left hemisphere), for the cortex views
+  const a = OV.left.mtg; let sx = 0, sz = 0; for (let i = 0; i < a.length; i += 2) { sx += a[i]; sz += a[i + 1]; }
+  brain.secC = new THREE.Vector3(sx / (a.length / 2), M.section.overview.y_mm_centre, sz / (a.length / 2));
+}
+
+const block = {};
+const LAYER_COL = { 0: 0x6c6f75, 1: 0xe8d36a, 2: 0x9fd46a, 3: 0x4fc4a6, 4: 0x58a6ec, 5: 0x8f82f2, 6: 0xc77fdc, 7: 0xa4aab3 }; // no reds: vessels are red
+function buildBlock(cbuf, vbuf) {
+  const C = M.cells, sc = S.block.scene, g = new THREE.Group(); sc.add(g); block.group = g;
+  const ext = C.volume_extent_um, ctr = [ext[0] / 2, ext[1] / 2, ext[2] / 2];
+  // orient so the pial surface is at the top: L1 -> white matter direction points down the screen
+  const l1 = C.layers.L1.centroid_um, wm = C.layers.WM.centroid_um;
+  const ang = Math.atan2(l1[1] - wm[1], l1[0] - wm[0]);
+  g.rotation.z = Math.PI / 2 - ang; block.ctr = ctr;
+  const q = arr(cbuf, C.arrays.pos), dq = arr(cbuf, C.arrays.diam), ly = arr(cbuf, C.arrays.layer), n = ly.length;
+  const P = new Float32Array(n * 3), Dm = new Float32Array(n), Col = new Float32Array(n * 3), col = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) P[i * 3 + k] = q[i * 3 + k] / 10 - ctr[k];
+    Dm[i] = dq[i] / 10; col.setHex(LAYER_COL[ly[i]] ?? 0x8a8d93); Col.set([col.r, col.g, col.b], i * 3);
+  }
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(P, 3)); pg.setAttribute('diam', new THREE.BufferAttribute(Dm, 1)); pg.setAttribute('color', new THREE.BufferAttribute(Col, 3));
+  block.cellMat = new THREE.ShaderMaterial({
+    uniforms: { k: { value: 1 }, op: { value: 1 } }, transparent: true, depthWrite: true,
+    vertexShader: `attribute float diam; attribute vec3 color; uniform float k; varying vec3 vC;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv;
+        gl_PointSize = max(1.6, diam * k / -mv.z); vC = color; }`,
+    fragmentShader: `varying vec3 vC; uniform float op; void main(){ vec2 d = gl_PointCoord * 2. - 1.; float r = dot(d, d); if (r > 1.) discard;
+        float s = .55 + .45 * sqrt(1. - r) - .15 * d.y; gl_FragColor = vec4(vC * s, op); }`,
+  });
+  block.cells = new THREE.Points(pg, block.cellMat); g.add(block.cells);
+  if (vbuf) {
+    const V = M.vessels, [lo, hi] = V.bbox_um, p = deq(arr(vbuf, V.arrays.pos), lo, hi);
+    for (let i = 0; i < p.length; i++) p[i] -= ctr[i % 3];
+    const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    vg.setIndex(new THREE.BufferAttribute(new Uint32Array(arr(vbuf, V.arrays.tri)), 1)); vg.computeVertexNormals();
+    block.vessels = new THREE.Mesh(vg, new THREE.MeshStandardMaterial({ color: 0xd2453b, roughness: 0.55, side: THREE.DoubleSide, transparent: true }));
+    g.add(block.vessels);
+  }
+  const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...ext)), new THREE.LineBasicMaterial({ color: 0x5a5e66 }));
+  g.add(box);
+  // layer label anchors (centroids of the published layer segmentation)
+  block.labels = Object.entries(C.layers).map(([name, L]) => {
+    const el = document.createElement('div'); el.className = 'lab'; el.style.opacity = 0;
+    el.innerHTML = `${name}<small>${L.cells.toLocaleString()} cells</small>`; $('labels').appendChild(el);
+    return { el, p: new THREE.Vector3(L.centroid_um[0] - ctr[0], L.centroid_um[1] - ctr[1], ext[2] / 2) };
+  });
+}
+
+/* ---------- camera views ---------- */
+// view: target (scene units), dir (from target towards camera), up, field (scene units across the smaller screen side)
+function distFor(field, cam) { return field / (2 * TAN * Math.min(1, cam.aspect)); }
+function fieldOf(key) { const s = S[key]; return s.camera.position.distanceTo(s.controls.target) * 2 * TAN * Math.min(1, s.camera.aspect); }
+function goTo(key, v, ms = 1800) {
+  const s = S[key], c = s.camera, t0 = s.controls.target.clone(), d0 = c.position.clone().sub(t0), f0 = fieldOf(key), u0 = c.up.clone();
+  const t1 = v.target.clone(), dir1 = v.dir.clone().normalize(), u1 = (v.up || new THREE.Vector3(0, 0, 1)).clone();
+  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion().setFromUnitVectors(d0.clone().normalize(), dir1);
+  const start = performance.now();
+  if (ms === 0) { apply(1); return; }
+  anim = () => { const k = Math.min(1, (performance.now() - start) / ms); apply(k); if (k >= 1) anim = null; };
+  function apply(k) {
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    const f = Math.exp(Math.log(f0) + (Math.log(v.field) - Math.log(f0)) * e);
+    const tgt = t0.clone().lerp(t1, e), dir = d0.clone().normalize().applyQuaternion(q0.clone().slerp(q1, e));
+    c.up.copy(u0.clone().lerp(u1, e).normalize());
+    s.controls.target.copy(tgt); c.position.copy(tgt).addScaledVector(dir, distFor(f, c)); c.lookAt(tgt);
+  }
+}
+
+/* ---------- scale bar ---------- */
+function fmt(nm) {
+  if (nm >= 1e7) return `${+(nm / 1e7).toPrecision(3)} cm`;
+  if (nm >= 1e6) return `${+(nm / 1e6).toPrecision(3)} mm`;
+  if (nm >= 1e3) return `${+(nm / 1e3).toPrecision(3)} µm`;
+  return `${+nm.toPrecision(3)} nm`;
+}
+function updateScale() {
+  const s = S[active], h = s.el.clientHeight, w = s.el.clientWidth;
+  const dist = s.camera.position.distanceTo(s.controls.target);
+  const nmPerPx = (2 * dist * TAN / h) * UNIT_NM[active];
+  let L = nmPerPx * 140, p = Math.pow(10, Math.floor(Math.log10(L))); const m = L / p;
+  L = (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p;
+  $('bar').firstElementChild.style.width = `${L / nmPerPx}px`;
+  $('barLabel').textContent = fmt(L);
+  const field = nmPerPx * w;
+  $('fov').textContent = `field of view ${fmt(field)} · ×${Math.round((WHOLE_BRAIN_MM * 1e6) / field).toLocaleString()} vs whole brain`;
+}
+
+/* ---------- steps ---------- */
+const BB_DATA = [
+  ['Specimen', 'BigBrain: whole post-mortem brain of a 65-year-old man (Amunts et al. 2013)'],
+  ['Method', 'Paraffin, 7,404 coronal sections of 20 µm, cell-body stain, scanned and rebuilt in 3D'],
+];
+const LIC_BB = ['Licence', 'CC BY-NC-SA 4.0 · <a href="https://bigbrain.loris.ca" target="_blank" rel="noopener">BigBrain</a> · Amunts et al., Science 2013'];
+const LIC_H01 = ['Licence', 'CC BY 4.0 · <a href="https://h01-release.storage.googleapis.com/landing.html" target="_blank" rel="noopener">H01</a> · Shapson-Coe et al., Science 2024'];
+const H01_DATA = [
+  ['Specimen', 'H01: surgical sample of anterior middle temporal gyrus, removed to reach an epileptic focus in the hippocampus'],
+  ['Method', 'Serial-section electron microscopy (4 nm pixels, ~33 nm sections), cell bodies and vessels segmented by the authors'],
+];
+
+let STEPS = [];
+function defineSteps() {
+  const B = M.brain, sec = M.section, C = M.cells;
+  const fmtN = (x) => x.toLocaleString();
+  STEPS = [
+    { scene: 'brain', title: 'A whole human brain', clip: false, sec: 0,
+      body: 'This is the outer (pial) surface of BigBrain, traced from a brain that was cut into thousands of thin sections, stained and imaged. The orange patch is the front third of the <b>middle temporal gyrus</b>, on both sides.',
+      data: [...BB_DATA, ['Surface', `Pial surface, 2016 release; <b class="d">simplified for display</b> from ${fmtN(B.hemis.left.triangles_full)} to ${fmtN(B.hemis.left.triangles)} triangles per hemisphere`], ['Orange', 'DKT atlas region "middle temporal gyrus", front third along its length, mapped onto BigBrain by its authors'], LIC_BB],
+      view: () => ({ target: brain.centre, dir: new THREE.Vector3(-1, 0.75, 0.5), field: 175 }) },
+    { scene: 'brain', title: 'The temporal lobe', clip: false, sec: 0,
+      body: 'The middle temporal gyrus runs along the side of the temporal lobe. The front of it is where the H01 sample (next) was taken from, in a different person. Which hemisphere H01 came from is not given in its paper, so both sides are marked.',
+      data: [['Region', `Front third of the middle temporal gyrus: ${fmtN(B.hemis.left.anterior_vertices_full)} (left) and ${fmtN(B.hemis.right.anterior_vertices_full)} (right) surface points of 163,842`], ['Approximate', 'An atlas region on a different brain. It shows roughly where, not the exact spot'], LIC_BB],
+      view: () => ({ target: brain.mtgC.clone().add(new THREE.Vector3(0, -8, 4)), dir: new THREE.Vector3(-1, 0.12, 0.12), field: 80 }) },
+    { scene: 'brain', title: 'One real section', clip: true, sec: 1,
+      body: `The brain is cut along one of its own sections, through the front part of the temporal lobe, and that section is shown where it was cut. Seen from the front, so the left hemisphere is on the right. Dark bands are the cortex (more cell bodies); paler regions are white matter.`,
+      data: [['Image', `BigBrain volume at its published <b class="m">80 µm</b> level (${sec.overview.shape[1]}×${sec.overview.shape[0]} pixels), downsampled by the publisher`], ['Display', '<b class="d">Linear contrast stretch</b>; the white background (no tissue) is shown transparent'], ['Orange lines', 'Middle temporal gyrus where the full-resolution surface crosses this plane (atlas, approximate)'], LIC_BB],
+      view: () => ({ target: new THREE.Vector3(S.brain.camera.aspect > 1.2 ? 16 : 0, sec.overview.y_mm_centre, 0), dir: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, 1), field: 150 }) },
+    { scene: 'brain', title: 'The middle temporal gyrus at 20 µm', clip: true, sec: 2,
+      body: 'Closer in, the same section at full resolution. Each pixel is 20 µm, about the size of one cell body, so single cells are at the limit; but the cortex is visibly layered, darker and paler bands running parallel to the surface.',
+      data: [['Image', `One 20 µm section (index ${sec.detail.y_index} of 7,404), <b class="m">full resolution</b>, ${sec.detail.shape[1]}×${sec.detail.shape[0]} pixels`], ['Display', '<b class="d">Linear contrast stretch</b>, JPEG quality 90 (mean error 1.2 grey levels of 255, checked against the published volume)'], LIC_BB],
+      view: () => ({ target: brain.secC.clone(), dir: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, 1), field: 9 }) },
+    { scene: 'brain', title: 'A few millimetres of cortex', clip: true, sec: 2,
+      body: 'This is about the size of the H01 sample, which spans the full depth of the cortex, from the surface down into the white matter. To see individual cells, synapses and vessels we need a different kind of data: an electron microscope, and a different person.',
+      data: [['Image', 'Same 20 µm section'], LIC_BB],
+      view: () => ({ target: brain.secC.clone(), dir: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, 1), field: 5 }) },
+    { card: true, title: 'Specimen jump',
+      body: 'From here on the data come from a different person and a different method. The block is shown at the same scale as the section you just saw.',
+      data: [] },
+    { scene: 'block', title: 'H01: a slab of human temporal cortex', cells: 1, vessels: 1,
+      body: `Every dot is one cell body (${fmtN(C.count)} in all), drawn at its measured position. The slab is about 170 µm thick and spans all six layers of the cortex, with the brain's surface at the top and white matter at the bottom.`,
+      data: [...H01_DATA, ['Cells', `${fmtN(C.count)} segmented cell bodies (neurons and glia together), from the 2 µm level of the cell-body segmentation`], ['Box', `Volume ${(C.volume_extent_um[0] / 1000).toFixed(2)} × ${(C.volume_extent_um[1] / 1000).toFixed(2)} × ${(C.volume_extent_um[2] / 1000).toFixed(2)} mm (bounding box of the published volume)`], LIC_H01],
+      view: () => ({ target: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: 5000 }) },
+    { scene: 'block', title: 'Six layers', cells: 1, vessels: 0.25, labels: true,
+      body: 'Colour shows each cell\'s cortical layer, read from the layer map published with H01. The authors drew the layers from how big and how densely packed the cell bodies are. Layer 1 near the surface has few cells; the white matter at the bottom holds mostly glia.',
+      data: [['Layers', 'Layer of each cell from the published layer segmentation (2 µm level) at the cell\'s centroid; ' + `${fmtN(C.no_layer)} cells fall outside it (grey)`], ['Sizes', '<b class="d">Dot size</b> is the cell body\'s equivalent-sphere diameter, from 2 µm voxels, so coarse'], LIC_H01],
+      view: () => ({ target: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0.35, -0.5, 1), up: new THREE.Vector3(0, 1, 0), field: 4200 }) },
+    { scene: 'block', title: 'Cell bodies and blood vessels', cells: 0.35, vessels: 1,
+      body: 'Zoomed into layers 2 and 3. The red tubes are the blood vessels traced through the volume, down to capillaries a few micrometres wide, threading between the cell bodies. Drag to turn the slab; scroll to zoom.',
+      data: [['Display', '<b class="d">Cells drawn see-through</b> here so the vessels behind them show'], ['Vessels', M.vessels ? `${fmtN(M.vessels.segments)} vessel segments, dataset meshes (level ${M.vessels.lod}); ${M.vessels.simplified === 'none' ? 'not simplified' : '<b class="d">simplified for display</b> to ' + fmtN(M.vessels.triangles) + ' triangles'}` : 'not loaded'], ['Cells', 'Same cell bodies; dot size is coarse (2 µm voxels)'], LIC_H01],
+      view: () => { const L = C.layers.L2.centroid_um, L3 = C.layers.L3.centroid_um, c = block.ctr; const p = new THREE.Vector3((L[0] + L3[0]) / 2 - c[0], (L[1] + L3[1]) / 2 - c[1], 0).applyEuler(block.group.rotation); return { target: p, dir: new THREE.Vector3(0.45, -0.35, 1), up: new THREE.Vector3(0, 1, 0), field: 300 }; } },
+  ];
+  $('stepAll').textContent = STEPS.length;
+}
+
+function setVis(st) {
+  const showSec = st.sec || 0;
+  brain.mat.clippingPlanes = st.clip ? [brain.clip] : []; brain.mat.needsUpdate = true;
+  // with the section shown, the surface behind it would show through the sulci (gaps with no tissue): hide it
+  brain.left.visible = brain.right.visible = showSec === 0;
+  fade(brain.sec80.material.uniforms.op, showSec >= 1 ? 1 : 0);
+  fade(brain.sec20.material.uniforms.op, showSec >= 2 ? 1 : 0);
+  brain.sec80.visible = brain.sec20.visible = true;
+  brain.mtg.visible = showSec >= 1; brain.showSides = showSec === 1;
+  if (block.cells) {
+    fade(block.cellMat.uniforms.op, st.cells ?? 1); block.cellMat.depthWrite = (st.cells ?? 1) >= 1;
+    if (block.vessels) { const o = st.vessels ?? 1; block.vessels.material.opacity = o; block.vessels.material.transparent = o < 1; block.vessels.material.needsUpdate = true; block.vessels.visible = o > 0; }
+    block.showLabels = !!st.labels;
+  }
+}
+function fade(u, to) { const from = u.value, t0 = performance.now(); const f = () => { const k = Math.min(1, (performance.now() - t0) / 700); u.value = from + (to - from) * k; if (k < 1) requestAnimationFrame(f); }; f(); }
+
+function setActive(key) {
+  active = key;
+  S.brain.el.classList.toggle('on', key === 'brain'); S.block.el.classList.toggle('on', key === 'block');
+  $('specimen').textContent = key === 'brain' ? 'BigBrain · whole human brain · light microscopy, 20 µm sections' : 'H01 · human temporal cortex · electron microscopy';
+}
+
+async function show(i) {
+  if (i < 0 || i >= STEPS.length) return;
+  const prev = step; step = i; const st = STEPS[i];
+  $('stepNo').textContent = i + 1; $('capTitle').textContent = st.title; $('capBody').innerHTML = st.body;
+  $('capData').innerHTML = st.data.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('back').disabled = i === 0; $('next').disabled = i === STEPS.length - 1;
+  $('next').textContent = st.card ? 'Continue to H01' : 'Next';
+  $('card').classList.toggle('hidden', !st.card); document.body.classList.toggle('carding', !!st.card);
+  if (st.card) {
+    await ensureBlock();
+    // the block, at the same field as the last section view, waits behind the card
+    const last = STEPS[i - 1].view(), f = last.field * 1000;
+    goTo('block', { target: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: f }, 0);
+    setActive('block'); setVis({ cells: 1, vessels: 1 });
+    return;
+  }
+  if (st.scene === 'block') await ensureBlock();
+  setActive(st.scene); setVis(st);
+  goTo(st.scene, st.view(), prev === -1 ? 0 : (STEPS[prev]?.scene !== st.scene && !STEPS[prev]?.card ? 0 : 1800));
+}
+
+let blockReady = null;
+function ensureBlock() {
+  if (!blockReady) blockReady = (async () => {
+    $('loading').textContent = 'Loading H01 cells and vessels…'; $('loading').classList.remove('hidden');
+    const [c, v] = await Promise.all([bin(M.cells.file), M.vessels ? bin(M.vessels.file) : null]);
+    buildBlock(c, v); $('loading').classList.add('hidden');
+  })();
+  return blockReady;
+}
+
+/* ---------- loop ---------- */
+function resize() {
+  for (const s of Object.values(S)) {
+    const w = s.el.clientWidth, h = s.el.clientHeight; s.r.setSize(w, h); s.camera.aspect = w / h; s.camera.updateProjectionMatrix();
+  }
+  if (brain.mtgMat) brain.mtgMat.resolution.set(S.brain.el.clientWidth, S.brain.el.clientHeight);
+}
+const tmp = new THREE.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  if (anim) anim(); else S[active].controls.update();
+  const s = S[active];
+  if (active === 'block' && block.cellMat) {
+    block.cellMat.uniforms.k.value = (s.el.clientHeight * s.r.getPixelRatio()) / (2 * TAN);
+    for (const L of block.labels) {
+      tmp.copy(L.p).applyMatrix4(block.group.matrixWorld).project(s.camera);
+      L.el.style.left = `${(tmp.x * 0.5 + 0.5) * s.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * s.el.clientHeight}px`;
+      L.el.style.opacity = block.showLabels && tmp.z < 1 ? 1 : 0;
+    }
+  } else if (block.labels) for (const L of block.labels) L.el.style.opacity = 0;
+  if (brain.sideLabels) for (const L of brain.sideLabels) {
+    tmp.copy(L.p).project(S.brain.camera);
+    L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.brain.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.brain.el.clientHeight}px`;
+    L.el.style.opacity = active === 'brain' && brain.showSides && !anim ? 1 : 0;
+  }
+  s.r.render(s.scene, s.camera);
+  updateScale();
+}
+
+async function main() {
+  makeScene('brain', $('stageBrain'), 0.05, 5000);
+  makeScene('block', $('stageBlock'), 1, 1e6);
+  resize(); addEventListener('resize', resize);
+  S.brain.controls.minDistance = distFor(1.5, S.brain.camera); S.brain.controls.maxDistance = 900;
+  S.block.controls.minDistance = 40; S.block.controls.maxDistance = 40000;
+  M = await (await fetch(D + 'm1.json')).json();
+  const [buf, ov, t80, t20] = await Promise.all([bin(M.brain.file), fetch(D + M.overlay.file).then((r) => r.json()), tex(D + 'section80.jpg'), tex(D + 'section20.jpg')]);
+  OV = ov; buildBrain(buf, t80, t20); resize(); defineSteps();
+  $('cardA').textContent = 'Whole post-mortem brain of a 65-year-old man with no known neurological disease. Fixed, embedded in paraffin, cut into 7,404 coronal sections of 20 µm, stained for cell bodies and imaged by light microscopy (Amunts et al. 2013).';
+  $('cardB').textContent = 'About 1 mm³ of fresh tissue removed during epilepsy surgery from the anterior middle temporal gyrus, to reach the hippocampus. Imaged by serial-section electron microscopy at 4 nm pixels; about 57,000 cells reported by the authors (Shapson-Coe et al. 2024).';
+  $('cardWhy').textContent = 'These are two different people, two different techniques, and two different kinds of preparation. The orange region on BigBrain is the matching atlas region, not the place this sample was cut from. Nothing is blended between the two: the next picture is H01 only.';
+  $('loading').classList.add('hidden');
+  $('next').onclick = () => show(step + 1); $('back').onclick = () => show(step - 1);
+  addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') show(step + 1); if (e.key === 'ArrowLeft') show(step - 1); });
+  if (matchMedia('(max-width: 700px)').matches) $('capMore').open = false;
+  if (new URLSearchParams(location.search).has('noui')) { document.body.classList.add('noui'); resize(); } // for figures
+  const want = +(new URLSearchParams(location.search).get('step') || 1) - 1;
+  await show(Math.max(0, Math.min(STEPS.length - 1, want)));
+  frame();
+  if (want < 5) ensureBlock(); // prefetch the next level in the background
+}
+main().catch((e) => { $('loading').textContent = 'Could not load the data: ' + e.message; console.error(e); });

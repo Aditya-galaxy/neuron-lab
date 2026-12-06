@@ -199,6 +199,32 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   ![Reconstructed hiPSC nuclei (cells3d, Allen Institute for Cell Science)](media/viewer-reconstruct.png)
 - Not yet: annotation with notes, saving/loading sessions, HCS plates, labels (see `docs/pro-plan.md`).
 
+## Human zoom (`/zoom`)
+A guided zoom from a whole human brain into a slab of human cortex, measured data throughout
+(https://neuronlab.web.app/zoom). Milestone 1 of `docs/human-zoom-plan.md`:
+
+- **BigBrain** (Amunts et al. 2013; CC BY-NC-SA 4.0, so derived files here carry the same licence): the pial
+  surface (simplified for display from 327,680 to 81,920 triangles per hemisphere), with the front third of the DKT
+  "middle temporal gyrus" marked on both sides. One real coronal section is shown where it was cut: the published 80 µm
+  level for the whole section, and one 20 µm section (index 4206 of 7,404) around the gyrus. Orange lines are where the
+  full-resolution surface crosses that plane inside the atlas region.
+- **Specimen jump** card: BigBrain (post-mortem, 65-year-old man, light microscopy) → H01 (surgical sample, electron
+  microscopy). The two are different people; the marked region is the matching atlas region, not where H01 was cut.
+- **H01** (Shapson-Coe et al. 2024; CC BY 4.0): 49,364 cell bodies at their centroids (2 µm level of `cell_bodies`),
+  sized by equivalent-sphere diameter and coloured by the published `layers` map; 1,477 blood-vessel segments from the
+  dataset meshes (level 1, 520,224 triangles, simplified for display to 300,000).
+
+Build and checks: `scripts/build_zoom_m1.py` writes `web/public/data/zoom/` (with a manifest, `m1.json`, recording every
+display choice); `scripts/verify_zoom_m1.py` checks it:
+- Both section images are voxel-identical to an independent read of the raw precomputed chunks (plain HTTP + gzip, no
+  CloudVolume). JPEG error: mean 1.2 (20 µm) and 0.86 (80 µm) grey levels of 255.
+- Surface-to-section registration: 1 mm outside the pial surface is 41.5 grey levels brighter than 1 mm inside at the
+  derived offset; shifting the offset 1 mm lowers this to 18–30, and 2 mm to 0–7.
+- H01 cell bodies: every one of the 49,220 ids at the 4 µm level is found at 2 µm (144 small ones only at 2 µm).
+  The coarser levels of this layer were made by taking every other voxel: each level is shifted by half a voxel
+  (measured 0.51 µm and 1.02 µm), so centroids are moved to the finest grid (−0.96 µm in x and y). After removing that
+  shift, centroids agree between levels to a median of 0.67 µm.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the

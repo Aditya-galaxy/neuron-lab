@@ -15,4 +15,4 @@ const devSave = {
     });
   },
 };
-export default defineConfig({ plugins: [devSave], build: { rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html') } } } });
+export default defineConfig({ plugins: [devSave], build: { rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html'), zoom: path.resolve(__dirname, 'zoom.html') } } } });

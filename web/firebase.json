@@ -57,7 +57,7 @@
         ]
       },
       {
-        "source": "/@(viewer|tour|index)?(.html)",
+        "source": "/@(viewer|tour|zoom|index)?(.html)",
         "headers": [
           {
             "key": "Cache-Control",

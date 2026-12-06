@@ -52,6 +52,17 @@ shows it beside the cleft at the same scale. An optional "in place" view would b
 
 ## Milestones
 
+**Status 2026-12-06: milestone 1 shipped** (https://neuronlab.web.app/zoom). Decisions made on the way:
+- BigBrain licence confirmed: CC BY-NC-SA 4.0 (License.txt in the release). Derived files carry the same licence;
+  the non-commercial clause matters if the site is ever sold.
+- The H01 paper does not state which hemisphere, so the atlas region is marked on both.
+- The section is shown at its own plane (BigBrain was cut coronally), with the surface hidden while it is on screen so
+  the surface behind does not show through the sulci.
+- H01 `cell_bodies` coarser levels are strided; centroids are corrected to the finest grid.
+- Hand-offs are by Next/Back between levels; free scroll-zoom works within a level. A continuous scroll across levels
+  is left for milestone 5.
+
+
 1. **Brain to block**: the `/zoom` page shell, zoom control and scale bar; BigBrain level 0; H01 block level 1
    (layers, cell bodies, vessels); specimen jump 1 card. Shippable on its own.
 2. **Neuron and synapses**: H01 mesh check; the annotation reader with the synapse checks; level 2 to 3 hand-off.

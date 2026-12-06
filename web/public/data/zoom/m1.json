@@ -1,0 +1,367 @@
+{
+ "licence": {
+  "bigbrain": "CC BY-NC-SA 4.0 (Amunts et al. 2013, Science 340:1472). Derived files here carry the same licence.",
+  "h01": "CC BY 4.0 (Shapson-Coe et al. 2024, Science 384:eadk4858)"
+ },
+ "brain": {
+  "file": "brain.bin",
+  "bytes": 1556512,
+  "arrays": {
+   "left_pos": [
+    0,
+    "uint16",
+    [
+     40962,
+     3
+    ]
+   ],
+   "left_tri": [
+    245772,
+    "uint16",
+    [
+     81920,
+     3
+    ]
+   ],
+   "left_region": [
+    737292,
+    "uint8",
+    [
+     40962
+    ]
+   ],
+   "right_pos": [
+    778256,
+    "uint16",
+    [
+     40962,
+     3
+    ]
+   ],
+   "right_tri": [
+    1024028,
+    "uint16",
+    [
+     81920,
+     3
+    ]
+   ],
+   "right_region": [
+    1515548,
+    "uint8",
+    [
+     40962
+    ]
+   ]
+  },
+  "bbox_mm": [
+   [
+    -64.11811399093189,
+    -70.03756678294977,
+    -36.139417773666516
+   ],
+   [
+    65.47351864657053,
+    78.08247004663818,
+    54.69096776423597
+   ]
+  ],
+  "quant": "uint16 over bbox_mm",
+  "hemis": {
+   "left": {
+    "vertices_full": 163842,
+    "triangles_full": 327680,
+    "vertices": 40962,
+    "triangles": 81920,
+    "mtg_y_range_mm": [
+     -43.03269958496094,
+     25.809900283813477
+    ],
+    "anterior_third_from_y_mm": 2.862366994222004,
+    "mtg_vertices_full": 7594,
+    "anterior_vertices_full": 1561
+   },
+   "right": {
+    "vertices_full": 163842,
+    "triangles_full": 327680,
+    "vertices": 40962,
+    "triangles": 81920,
+    "mtg_y_range_mm": [
+     -35.93109893798828,
+     30.061199188232422
+    ],
+    "anterior_third_from_y_mm": 8.063766479492188,
+    "mtg_vertices_full": 7422,
+    "anterior_vertices_full": 1361
+   }
+  },
+  "region_codes": {
+   "0": "other",
+   "1": "middle temporal gyrus (DKT)",
+   "2": "anterior third of middle temporal gyrus"
+  },
+  "source": "BigBrain pial (gray) surfaces gray_{left,right}_327680, histological space; DKT40 labels (BigBrain_space/DKT)",
+  "simplified": "quadric decimation to 25% of triangles for display (fast_simplification); labels from nearest original vertex"
+ },
+ "section": {
+  "plane": "coronal (constant y), the original cutting plane of BigBrain",
+  "y_target_mm": 14.33613363901774,
+  "mtg_centre_in_plane_mm": [
+   -43.440160522460936,
+   -25.107856002807615
+  ],
+  "overview": {
+   "file": "section80.jpg",
+   "mip": 2,
+   "scale": "80um",
+   "res_mm": [
+    0.08466666666666667,
+    0.08,
+    0.08466666666666667
+   ],
+   "y_index": 1051,
+   "y_mm": 14.280000000000001,
+   "y_mm_centre": 14.320000000000007,
+   "x_mm": [
+    -70.47,
+    68.63733333333334
+   ],
+   "z_mm": [
+    -58.589999999999996,
+    62.314
+   ],
+   "voxel_box": [
+    [
+     0,
+     1051,
+     0
+    ],
+    [
+     1643,
+     1052,
+     1428
+    ]
+   ],
+   "shape": [
+    1428,
+    1643
+   ]
+  },
+  "detail": {
+   "file": "section20.jpg",
+   "mip": 0,
+   "scale": "20um",
+   "res_mm": [
+    0.021166666666666667,
+    0.02,
+    0.021166666666666667
+   ],
+   "y_index": 4206,
+   "y_mm": 14.320000000000007,
+   "y_mm_centre": 14.329999999999998,
+   "x_mm": [
+    -55.44166666666666,
+    -31.438666666666663
+   ],
+   "z_mm": [
+    -37.126999999999995,
+    -13.10283333333333
+   ],
+   "voxel_box": [
+    [
+     710,
+     4206,
+     1014
+    ],
+    [
+     1844,
+     4207,
+     2149
+    ]
+   ],
+   "shape": [
+    1135,
+    1134
+   ]
+  },
+  "jpeg_quality": {
+   "section80.jpg": 88,
+   "section20.jpg": 90
+  },
+  "source": "BigBrain 2015 release, 8-bit precomputed volume (neuroglancer.humanbrainproject.eu)",
+  "note": "80 um level is the publisher's downsampled volume (averages 4 sections); 20 um level is one section"
+ },
+ "cells": {
+  "file": "cells.bin",
+  "bytes": 444276,
+  "arrays": {
+   "pos": [
+    0,
+    "uint16",
+    [
+     49364,
+     3
+    ]
+   ],
+   "diam": [
+    296184,
+    "uint16",
+    [
+     49364
+    ]
+   ],
+   "layer": [
+    394912,
+    "uint8",
+    [
+     49364
+    ]
+   ]
+  },
+  "count": 49364,
+  "units": "pos 0.1 um (x, y, z); diam 0.1 um",
+  "volume_extent_um": [
+   4128.768,
+   2852.864,
+   175.29600000000002
+  ],
+  "scale_nm": [
+   2048,
+   2048,
+   2112
+  ],
+  "diameter": "equivalent-sphere diameter from voxel count at 2.048 x 2.048 x 2.112 um (coarse)",
+  "no_layer": 432,
+  "layers": {
+   "L1": {
+    "id": 1,
+    "centroid_um": [
+     3500.4,
+     976.3,
+     88.7
+    ],
+    "cells": 3671,
+    "volume_mm3": 0.197729021952
+   },
+   "L2": {
+    "id": 2,
+    "centroid_um": [
+     2984.1,
+     1132.8,
+     88.7
+    ],
+    "cells": 6701,
+    "volume_mm3": 0.119585630208
+   },
+   "L3": {
+    "id": 3,
+    "centroid_um": [
+     2534.9,
+     1204.3,
+     88.7
+    ],
+    "cells": 7204,
+    "volume_mm3": 0.17735704166400001
+   },
+   "L4": {
+    "id": 4,
+    "centroid_um": [
+     2132.4,
+     1347.2,
+     88.7
+    ],
+    "cells": 6528,
+    "volume_mm3": 0.10454771712000001
+   },
+   "L5": {
+    "id": 5,
+    "centroid_um": [
+     1881.6,
+     1575.8,
+     88.7
+    ],
+    "cells": 7255,
+    "volume_mm3": 0.14021669376
+   },
+   "L6": {
+    "id": 6,
+    "centroid_um": [
+     1422.5,
+     1660.1,
+     88.7
+    ],
+    "cells": 3664,
+    "volume_mm3": 0.076271619072
+   },
+   "WM": {
+    "id": 7,
+    "centroid_um": [
+     998.3,
+     1938.2,
+     88.7
+    ],
+    "cells": 13909,
+    "volume_mm3": 0.15855480115200002
+   }
+  },
+  "grid_correction_um": [
+   -0.96,
+   -0.96,
+   -0.0
+  ],
+  "grid_note": "coarser scales are strided (half-voxel shift per level, measured); centroids moved to the finest grid",
+  "source": "H01 cell_bodies segmentation (gs://h01-release/data/20210601/cell_bodies), layers from data/20210601/layers"
+ },
+ "overlay": {
+  "file": "overlay.json",
+  "y_mm": 14.320000000000007,
+  "format": "flat [x0, z0, x1, z1, ...] in mm (histological space)",
+  "source": "full-resolution pial surface (327,680 triangles) cut exactly by the section plane; DKT40 labels"
+ },
+ "vessels": {
+  "file": "vessels.bin",
+  "bytes": 4516368,
+  "arrays": {
+   "pos": [
+    0,
+    "uint16",
+    [
+     152728,
+     3
+    ]
+   ],
+   "tri": [
+    916368,
+    "uint32",
+    [
+     300000,
+     3
+    ]
+   ]
+  },
+  "bbox_um": [
+   [
+    536.7763534025586,
+    324.49298095703125,
+    0.02799999713897705
+   ],
+   [
+    3887.603271484375,
+    2363.763916015625,
+    175.60157855923234
+   ]
+  ],
+  "quant": "uint16 over bbox_um",
+  "segments": 1477,
+  "segments_listed": 1479,
+  "segments_without_mesh": [
+   1473,
+   1479
+  ],
+  "triangles_dataset_lod": 520224,
+  "triangles": 300000,
+  "lod": 1,
+  "simplified": "quadric decimation from 520224 to 300000 triangles for display",
+  "source": "H01 blood_vessels_segmented meshes (multi-LOD Draco), gs://h01-release/data/20210601/blood_vessels_segmented"
+ }
+}
