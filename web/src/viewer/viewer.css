@@ -154,3 +154,7 @@ table.keys { border-collapse: collapse; width: 100%; } table.keys td { padding: 
 @media (max-width: 1100px) { #vleft { width: 220px; } #vright { width: 300px; } }
 #sbWarn { background: rgba(227,163,59,.14); border: 1px solid rgba(227,163,59,.5); color: var(--warn); border-radius: 4px; padding: 0 7px; height: 18px; font-size: 11px; }
 #segTable td, #segTable th { white-space: nowrap; }
+#regionBox { margin-top: 8px; } #regionBox .btnRow { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#regionBox button { font: inherit; font-size: 12px; background: #2c2d31; color: var(--fg, #e3e4e7); border: 1px solid #45474d; border-radius: 4px; padding: 4px 9px; cursor: pointer; }
+#regionBox button:hover:not(:disabled) { background: #34363b; } #regionBox button:disabled { opacity: .45; cursor: default; }
+#regionBox button#regionLoad { border-color: rgba(79,142,247,.6); background: rgba(79,142,247,.16); }

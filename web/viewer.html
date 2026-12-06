@@ -72,6 +72,10 @@
       <section>
         <h3>Crop</h3>
         <div id="cropRows"></div>
+        <div id="regionBox" class="hidden">
+          <div class="dim small" id="regionTxt">Whole volume</div>
+          <div class="btnRow"><button id="regionLoad" title="Load the cropped box at the finest resolution that fits in memory">Load crop at full detail</button><button id="regionAll">Whole volume</button></div>
+        </div>
       </section>
     </aside>
 
@@ -92,7 +96,7 @@
         </div>
         <p class="dim">or drop a file or .zarr folder here</p>
         <div id="helloSamples"></div>
-        <p class="fmt">TIFF (plain, ImageJ, OME-TIFF, BigTIFF) · OME-Zarr (NGFF v0.4, v0.5) · zipped .ozx<br />Files are read by your browser and never uploaded. Other formats (CZI, LIF, ND2): save as OME-TIFF in Fiji or convert with <code>bioformats2raw</code>.</p>
+        <p class="fmt">TIFF (plain, ImageJ, OME-TIFF, BigTIFF) · OME-Zarr (NGFF v0.4, v0.5) · zipped .ozx · Neuroglancer precomputed by URL<br />Files are read by your browser and never uploaded. Other formats (CZI, LIF, ND2): save as OME-TIFF in Fiji or convert with <code>bioformats2raw</code>.</p>
       </div>
       <div id="dropHint" class="hidden">Drop to open</div>
     </div>
@@ -168,8 +172,8 @@
   <dialog id="urlDlg">
     <form id="openForm">
       <h3>Open URL</h3>
-      <input id="urlIn" type="url" placeholder="https://…/image.ome.zarr  or  …/stack.tif" spellcheck="false" autocomplete="off" />
-      <p class="dim small">OME-Zarr (folder URL) or a TIFF file. The server must allow cross-origin requests (CORS).</p>
+      <input id="urlIn" type="text" placeholder="https://…/image.ome.zarr  ·  …/stack.tif  ·  gs://bucket/precomputed" spellcheck="false" autocomplete="off" />
+      <p class="dim small">OME-Zarr (folder URL), a TIFF file, or a Neuroglancer precomputed volume (gs://, s3:// or https://). The server must allow cross-origin requests (CORS); public Google Cloud buckets always work.</p>
       <div class="dlgBtns"><button type="button" value="cancel" data-close>Cancel</button><button type="submit" class="primary">Open</button></div>
     </form>
   </dialog>
@@ -186,7 +190,7 @@
   </dialog>
   <dialog id="aboutDlg">
     <h3>Neuron Lab Viewer</h3>
-    <p>Volume rendering, orthogonal slices, measurements and 3D object reconstruction for TIFF and OME-Zarr, in the browser. Files are read locally and never uploaded.</p>
+    <p>Volume rendering, orthogonal slices, measurements and 3D object reconstruction for TIFF, OME-Zarr and Neuroglancer precomputed volumes, in the browser. Files are read locally and never uploaded.</p>
     <p class="dim small">All numbers (values, distances, volumes, object statistics) are computed from the raw voxels at the resolution level shown, in the voxel size of the file (or the one you set). Exports record the settings used. Segmentation is classical (smoothing, Otsu threshold, distance-transform watershed); check it against your data.</p>
     <div class="dlgBtns"><button data-close class="primary">Close</button></div>
   </dialog>

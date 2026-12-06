@@ -108,7 +108,15 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
 - 3D: maximum-intensity projection or translucent volume, up to 4 channels with colour, contrast, invert, gamma; crop per axis.
 - Slices: XY, YZ, XZ at true physical aspect through a crosshair; hover shows raw values and position in µm.
 - Resolution: picks the finest level that fits ~16.8 M voxels per channel, shows the coarsest level first as a preview.
-- Share: `viewer.html?url=…` reopens a URL dataset.
+- Share: `viewer.html?url=…` reopens a URL dataset (`&region=x0,y0,z0,x1,y1,z1` in µm for large volumes).
+- Large EM volumes (Neuroglancer precomputed): open `gs://`, `s3://` or `https://` precomputed image layers, raw, JPEG
+  or PNG chunks, unsharded or sharded (`neuroglancer_uint64_sharded_v1`, identity or murmurhash3 hash, gzip). The whole
+  volume opens at a coarse scale; crop, then "Load crop at full detail" loads that box at the finest scale that fits.
+  `gs://` is read through the Cloud Storage JSON API, which allows cross-origin reads of public buckets. Samples:
+  MICrONS mouse visual cortex, H01 human temporal cortex, FlyEM hemibrain. Checked against CloudVolume: whole MICrONS
+  at 4 µm (15.1 M voxels), a MICrONS crop at 8 × 8 × 40 nm (raw, gzip, sharded), an H01 crop at 4 × 4 × 33 nm
+  (JPEG, sharded) and a hemibrain crop at 32 nm: identical voxel counts, sums and samples. The murmurhash3 path
+  matches the `mmh3` library. Segmentation layers are not read yet.
 - Tested on: marmoset neurons, layer 1 axons, carp CT (OME-Zarr Open SciVis, v0.5 sharded), HeLa FIB-SEM
   (OpenOrganelle, v0.4 blosc), and a local 2-channel uint16 folder made by `scripts/make_test_omezarr.py`.
 - Measure (keys I / P / L / S): Inspect (click a slice or the 3D view; in 3D it picks the brightest voxel along the ray in

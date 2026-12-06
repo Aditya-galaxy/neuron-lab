@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { openImage, storeFromUrl, storeFromFiles, storeFromZipFile, levelGeometry, chooseLevel, loadChannel, stats } from './omezarr.js';
 import { createVolume, MAXC } from './volume.js';
 import { openTiff, isTiffName } from './tiff.js';
+import { openPrecomputed, isPrecomputedUrl } from './precomputed.js';
 import { createSegmenter } from './segment.js';
 import { createSlices } from './slices.js';
 import { setupVR } from '../vr.js';
@@ -16,6 +17,9 @@ const SAMPLES = [
   { name: 'Neocortical layer 1 axons · light microscopy', url: 'https://ome-zarr-scivis.s3.us-east-1.amazonaws.com/v0.5/96x2/neocortical_layer_1_axons.ome.zarr' },
   { name: 'HeLa cell · FIB-SEM (OpenOrganelle)', url: 'https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.zarr/recon-1/em/fibsem-uint8', invert: true, mode: 1 },
   { name: 'Carp · CT', url: 'https://ome-zarr-scivis.s3.us-east-1.amazonaws.com/v0.5/96x2/carp.ome.zarr' },
+  { name: 'Mouse visual cortex, 1 mm³ · EM (MICrONS)', url: 'gs://iarpa_microns/minnie/minnie65/em', mode: 1 },
+  { name: 'Human temporal cortex, 1 mm³ · EM (H01)', url: 'gs://h01-release/data/20210601/4nm_raw', mode: 1 },
+  { name: 'Fly central brain · EM (FlyEM hemibrain)', url: 'gs://neuroglancer-janelia-flyem-hemibrain/emdata/clahe_yz/jpeg', mode: 1 },
 ];
 const BUDGET = 256 ** 3, HARD_MAX = 640 ** 3;
 
@@ -56,7 +60,7 @@ async function openSource(src, opts = {}) {
   $('hello').classList.add('hidden');
   status('Reading metadata…');
   try {
-    const img = await (src.tiff ? openTiff : openImage)(src.tiff || src, (b) => { bytes += b; if (id === S.loadId && S.statusBase) status(`${S.statusBase} · ${fmtMB(bytes)}`); });
+    const img = await (src.precomputed ? openPrecomputed : src.tiff ? openTiff : openImage)(src.precomputed || src.tiff || src, (b) => { bytes += b; if (id === S.loadId && S.statusBase) status(`${S.statusBase} · ${fmtMB(bytes)}`); });
     if (id !== S.loadId) return;
     S.img = img; S.t = 0; S.invert = !!opts.invert;
     setMode(opts.mode ?? 0);
@@ -64,11 +68,13 @@ async function openSource(src, opts = {}) {
     S.slicesReady = false; S.prevShape = null; resetCrop(); M.list = []; M.pending = null; M.sel = null;
     $('readout').innerHTML = '<span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span>';
     S.chans = img.channels.map((c) => ({ ...c, on: c.visible, raw: null }));
-    buildLevelSelect(); buildTime();
+    if (opts.region && img.setRegion) img.setRegion(opts.region);
+    buildLevelSelect(); buildTime(); buildRegion();
     const target = chooseLevel(img, BUDGET), coarse = img.levels.length - 1;
-    if (target !== coarse) await loadLevel(coarse, id, () => (bytes = 0), true); // quick preview first
+    const coarseN = levelGeometry(img, coarse).shape.reduce((a, b) => a * b, 1);
+    if (target !== coarse && coarseN >= 32 ** 3) await loadLevel(coarse, id, () => (bytes = 0), true); // quick preview first (skipped when it would be a few voxels)
     await loadLevel(target, id, () => (bytes = 0));
-    if (opts.url) history.replaceState(null, '', '?url=' + encodeURIComponent(opts.url));
+    if (opts.url) { S.url = opts.url; shareUrl(); }
   } catch (e) {
     if (id !== S.loadId) return;
     console.error(e); status(''); toast('Could not open: ' + e.message, 8000);
@@ -89,12 +95,13 @@ async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
     const isByte = raw instanceof Uint8Array;
     ch.raw = raw; ch.st = st;
     ch.norm = isByte ? [0, 255] : [full.lo, Math.max(full.hi, full.lo + 1e-6)];
-    if (!ch.win || ch.level == null) { // first load: omero window if given, else robust percentiles
+    if (!ch.win || ch.level == null || (ch.autoWin && !preview && ch.autoFromPreview)) { // first load: omero window if given, else robust percentiles (a preview's auto window is redone on the real level)
       // robust percentiles; a metadata window is kept only if it isn't much narrower (narrow windows saturate MIP)
       const auto = [st.lo, st.hi];
       ch.win = ch.window && ch.window[1] - ch.window[0] >= 0.6 * (auto[1] - auto[0]) ? [Math.max(ch.window[0], st.min), Math.min(ch.window[1], st.max)] : auto;
       if (!(ch.win[1] > ch.win[0])) ch.win = [st.min, st.max];
-      ch.invert = S.invert;
+      if (ch.level == null) ch.invert = S.invert;
+      ch.autoWin = true; ch.autoFromPreview = preview;
     }
     ch.level = L;
     const [a, b] = ch.norm, span = b - a, tex = new Uint8Array(raw.length);
@@ -196,10 +203,10 @@ function buildChannels() {
     if (!sel) continue;
     const lab = () => { q('.loN').value = +(+ch.win[0]).toPrecision(6); q('.hiN').value = +(+ch.win[1]).toPrecision(6); q('.lo').value = ch.win[0]; q('.hi').value = ch.win[1]; };
     q('.invC').onchange = (e) => { ch.invert = e.target.checked; applyAll(); };
-    q('.lo').oninput = (e) => { ch.win[0] = Math.min(+e.target.value, ch.win[1]); lab(); applyAll(); };
-    q('.hi').oninput = (e) => { ch.win[1] = Math.max(+e.target.value, ch.win[0]); lab(); applyAll(); };
-    q('.loN').onchange = (e) => { const v = +e.target.value; if (isFinite(v)) ch.win[0] = Math.min(v, ch.win[1]); lab(); applyAll(); };
-    q('.hiN').onchange = (e) => { const v = +e.target.value; if (isFinite(v)) ch.win[1] = Math.max(v, ch.win[0]); lab(); applyAll(); };
+    q('.lo').oninput = (e) => { ch.autoWin = false; ch.win[0] = Math.min(+e.target.value, ch.win[1]); lab(); applyAll(); };
+    q('.hi').oninput = (e) => { ch.autoWin = false; ch.win[1] = Math.max(+e.target.value, ch.win[0]); lab(); applyAll(); };
+    q('.loN').onchange = (e) => { ch.autoWin = false; const v = +e.target.value; if (isFinite(v)) ch.win[0] = Math.min(v, ch.win[1]); lab(); applyAll(); };
+    q('.hiN').onchange = (e) => { ch.autoWin = false; const v = +e.target.value; if (isFinite(v)) ch.win[1] = Math.max(v, ch.win[0]); lab(); applyAll(); };
     q('.auto').onclick = () => { ch.win = [ch.st.lo, ch.st.hi]; lab(); applyAll(); };
     lab();
   }
@@ -248,6 +255,34 @@ function buildCrop() {
     $('cropRows').append(r);
   });
 }
+
+// Large volumes (precomputed): load a box of the volume. Crop, then load the crop at the finest level that fits.
+const fmtRegion = (r) => r.min.map((v, d) => `${['x', 'y', 'z'][d]} ${+v.toFixed(3)}–${+r.max[d].toFixed(3)}`).join(' · ') + ' µm';
+function shareUrl() {
+  if (!S.url) return;
+  let q = '?url=' + encodeURIComponent(S.url);
+  if (S.img?.getRegion) { const r = S.img.getRegion(), f = S.img.fullRegion(); if (r.min.some((v, d) => v !== f.min[d] || r.max[d] !== f.max[d])) q += '&region=' + [...r.min, ...r.max].map((v) => +v.toFixed(3)).join(','); }
+  history.replaceState(null, '', q);
+}
+function buildRegion() {
+  const on = !!S.img?.setRegion; $('regionBox').classList.toggle('hidden', !on); if (!on) return;
+  const r = S.img.getRegion(), f = S.img.fullRegion(), whole = r.min.every((v, d) => v === f.min[d] && r.max[d] === f.max[d]);
+  $('regionTxt').textContent = whole ? 'Whole volume' : fmtRegion(r);
+  $('regionAll').disabled = whole;
+}
+async function loadRegion(r) {
+  const img = S.img, id = ++S.loadId; img.setRegion(r);
+  S.slicesReady = false; S.prevShape = null; resetCrop(); M.list = []; M.pending = null; M.sel = null; refreshMeasures();
+  buildLevelSelect(); buildRegion(); shareUrl();
+  try { await loadLevel(chooseLevel(img, BUDGET), id); } catch (e) { console.error(e); status(''); toast('Could not load: ' + e.message, 8000); }
+}
+$('regionLoad').onclick = () => {
+  if (!S.geo) return;
+  const g = S.geo, ext = [0, 1, 2].map((d) => g.shape[2 - d] * g.voxel[2 - d]), o = [0, 1, 2].map((d) => g.origin[2 - d]); // x, y, z
+  if (crop.min.every((v) => v === 0) && crop.max.every((v) => v === 1)) { toast('Drag the Crop sliders to a smaller box first, then load it.'); return; }
+  loadRegion({ min: o.map((v, d) => v + crop.min[d] * ext[d]), max: o.map((v, d) => v + crop.max[d] * ext[d]) });
+};
+$('regionAll').onclick = () => S.img?.fullRegion && loadRegion(S.img.fullRegion());
 
 function showReadout(p, vals) {
   if (!p) return;
@@ -426,13 +461,13 @@ addEventListener('keydown', (e) => {
 setTool('inspect');
 
 // ---------- sources ----------
-const openSample = (s) => { $('urlIn').value = s.url; openSource(storeFromUrl(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
-$('helloSamples').innerHTML = '<div class="lab">Sample data (OME-Zarr, streamed)</div>';
+const openSample = (s) => { $('urlIn').value = s.url; openSource(fromUrlAny(s.url), { url: s.url, invert: s.invert, mode: s.mode }); };
+$('helloSamples').innerHTML = '<div class="lab">Sample data (streamed)</div>';
 SAMPLES.forEach((s) => {
   const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => { closeMenus(); openSample(s); }; $('sampleMenu').append(b);
   const h = document.createElement('button'); h.textContent = s.name; h.onclick = () => openSample(s); $('helloSamples').append(h);
 });
-const fromUrlAny = (u) => (isTiffName(u.split('?')[0]) ? { tiff: { url: u } } : storeFromUrl(u));
+const fromUrlAny = (u) => (isPrecomputedUrl(u) ? { precomputed: u } : isTiffName(u.split('?')[0]) ? { tiff: { url: u } } : storeFromUrl(u));
 $('openForm').onsubmit = (e) => { e.preventDefault(); const u = $('urlIn').value.trim(); if (!u) return; $('urlDlg').close(); openSource(fromUrlAny(u), { url: u }); };
 $('folderIn').onchange = (e) => {
   const files = [...e.target.files]; if (!files.length) return;
@@ -462,7 +497,9 @@ addEventListener('drop', async (e) => {
 });
 
 const qs = new URLSearchParams(location.search).get('url');
-if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(fromUrlAny(qs), { url: qs, invert: smp?.invert, mode: smp?.mode }); } }
+const qr = new URLSearchParams(location.search).get('region')?.split(',').map(Number);
+const region = qr?.length === 6 && qr.every(Number.isFinite) ? { min: qr.slice(0, 3), max: qr.slice(3) } : null;
+if (qs) { $('urlIn').value = qs; { const smp = SAMPLES.find((s) => s.url === qs); openSource(fromUrlAny(qs), { url: qs, invert: smp?.invert, mode: smp?.mode, region }); } }
 const seg = createSegmenter({ S, vol, slices, scene, camera, $, toast, status, liveChans, unit, fmtN, fileBase, onCross: (p) => { slices.setCross(p); vol.setCross(...p, S.geo.shape); showReadout(p, slices.values(p)); },
   onChange: () => { if (seg.G.res) S.selLayer = 'obj'; if (S.geo) buildChannels(); } });
 // ---------- application shell: menus, tabs, panels ----------
