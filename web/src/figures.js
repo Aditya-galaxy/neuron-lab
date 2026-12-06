@@ -94,7 +94,7 @@ async function hero() {
 async function cell() {
   const meta = await (await fetch('/data/neurons.json')).json(), n = meta.neurons[+(q.get('i') || 13)];
   root.scale.set(1, -1, 1);
-  const g = await meshBin(n.i, 'hires'), m = new THREE.Mesh(g, mat('#e8607a', 0.4)); root.add(m);
+  const g = await meshBin(n.i, q.get('cdir') || 'hires'), m = new THREE.Mesh(g, mat('#e8607a', 0.4)); root.add(m);
   root.updateMatrixWorld(true);
   const s = new THREE.Vector3(...n.p), R = +(q.get('r') || 135); // frame the soma and the dendrites around it
   const sw = s.clone().applyMatrix4(root.matrixWorld), box = new THREE.Box3(sw.clone().add(new THREE.Vector3(-R, -R * 1.2, -R)), sw.clone().add(new THREE.Vector3(R, R * 0.8, R)));
