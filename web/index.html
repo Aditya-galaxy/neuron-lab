@@ -13,7 +13,7 @@
     <div class="wrap navIn">
       <a class="logo" href="/">Neuron Lab</a>
       <nav>
-        <a href="/viewer">Viewer</a><a href="/tour">Cortex tour</a><a href="#validation">Validation</a><a href="#sources">Data &amp; sources</a>
+        <a href="#data">Data</a><a href="/viewer">Viewer</a><a href="/tour">Cortex tour</a><a href="#validation">Validation</a><a href="#sources">Data &amp; sources</a>
       </nav>
       <a class="btn primary sm" href="/viewer">Open viewer</a>
     </div>
@@ -28,6 +28,27 @@
         <p class="meta">TIFF · OME-TIFF · OME-Zarr &nbsp;·&nbsp; files are read locally and never uploaded &nbsp;·&nbsp; research prototype</p>
       </div>
       <figure class="shot"><img src="/img/viewer.jpg" width="1440" height="880" alt="Neuron Lab Viewer showing a two-channel confocal stack: layers list, 3D maximum-intensity projection and orthogonal slices" /></figure>
+    </section>
+
+    <section class="band" id="data" aria-labelledby="dataTitle">
+      <div class="wrap">
+        <h2 id="dataTitle">From circuit to synapse</h2>
+        <p class="sub">Rendered from the MICrONS electron-microscopy reconstruction of mouse visual cortex. Every surface is a reconstructed cell membrane; nothing is drawn by hand or generated. Orthographic views, so the scale bars hold across the image.</p>
+        <figure class="plate wide">
+          <img src="/img/fig-circuit.jpg" width="2880" height="1800" alt="148 proofread neurons from mouse visual cortex rendered as 3D surfaces, coloured blue, yellow or pink by cortical layer 2/3, 4 or 5, with every recorded cell body shown as a faint point" />
+          <figcaption><b>a</b> &nbsp;148 proofread neurons, coloured by layer call (2/3, 4, 5; white: no layer call), among the 12,894 functionally recorded cell bodies (grey points). Simplified surfaces; view from the side, brain surface at the top.</figcaption>
+        </figure>
+        <div class="plates2">
+          <figure class="plate">
+            <img src="/img/fig-neuron.jpg" width="2880" height="1800" loading="lazy" alt="One layer-5 pyramidal neuron reconstructed from electron microscopy, showing its cell body, an apical dendrite rising toward the brain surface and many finer branches" />
+            <figcaption><b>b</b> &nbsp;One proofread layer-5 neuron (MICrONS cell 560530) at mesh level of detail 1 (about 400,000 triangles): the cell body, the apical dendrite rising toward the brain surface, and the other branches of the cell.</figcaption>
+          </figure>
+          <figure class="plate">
+            <img src="/img/fig-synapse.jpg" width="2880" height="1800" loading="lazy" alt="A synapse in 3D: an axon (orange) meets another neuron (blue) at the segmented synaptic cleft (magenta), standing on a grayscale electron-microscope section" />
+            <figcaption><b>c</b> &nbsp;One synapse between two recorded neurons: presynaptic axon (orange), postsynaptic cell (blue) and the synaptic cleft (magenta) on a real EM section (8 nm pixels). Cells are cut at the section to show where they cross it.</figcaption>
+          </figure>
+        </div>
+      </div>
     </section>
 
     <section class="wrap block" id="viewer">

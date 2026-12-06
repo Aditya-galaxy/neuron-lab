@@ -12,3 +12,6 @@ media/contact.jpg
 web/public/test/
 web/.firebase/
 web/firebase-debug.log
+.venv-cp/
+web/public/data/hires/
+web/public/data/hires2/

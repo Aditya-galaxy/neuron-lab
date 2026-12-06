@@ -59,9 +59,17 @@ table.data tr.ref td { color: var(--dim); }
 .foot { border-top: 1px solid var(--line); margin-top: 56px; padding: 22px 0 34px; font-size: 13.5px; }
 .footIn { display: flex; gap: 20px; justify-content: space-between; flex-wrap: wrap; }
 
+.band { background: #07080a; color: #e6e8eb; padding: 64px 0 56px; margin-top: 8px; }
+.band h2 { color: #fff; } .band .sub { color: #a3a9b2; }
+.plate { margin: 0; } .plate img { display: block; width: 100%; height: auto; border-radius: 6px; background: #000; }
+.plate figcaption { font-size: 14px; color: #a3a9b2; margin-top: 10px; max-width: 760px; } .plate figcaption b { color: #fff; }
+.plate.wide { margin-top: 8px; }
+.plates2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 32px; }
+.band + .block { border-top: 0; margin-top: 0; }
+
 @media (max-width: 900px) {
   h1 { font-size: 34px; } .lead { font-size: 17.5px; }
-  .grid4 { grid-template-columns: 1fr 1fr; } .cols2, .fig { grid-template-columns: 1fr; }
+  .grid4 { grid-template-columns: 1fr 1fr; } .cols2, .fig, .plates2 { grid-template-columns: 1fr; }
   .nav nav { display: none; }
 }
 @media (max-width: 560px) { .grid4 { grid-template-columns: 1fr; } }

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Neuron Lab figure renderer</title>
+  <!-- Dev-only page (not in the build): renders the homepage figures from the real data.
+       /figures.html?fig=hero|cell|synapse ; screenshot with headless Chrome when window.__done is true. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    canvas { display: block; }
+    #ov { position: fixed; inset: 0; pointer-events: none; filter: drop-shadow(0 0 1.2px rgba(0,0,0,.95)) drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+    #ov text { paint-order: stroke; stroke: rgba(0,0,0,.55); stroke-width: 3px; stroke-linejoin: round; }
+    #ov text { fill: #e9ebee; font-size: 15px; font-weight: 500; letter-spacing: .01em; }
+    #ov text.sub { fill: #c3c8cf; font-size: 12.5px; font-weight: 400; }
+    #ov text.dim { fill: #9aa0a8; font-size: 13px; }
+    #ov line, #ov polyline { stroke: rgba(233,235,238,.75); stroke-width: 1; fill: none; }
+    #ov circle { fill: #e9ebee; }
+    #ov .bar { stroke: #e9ebee; stroke-width: 3; }
+  </style>
+</head>
+<body>
+  <svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg>
+  <script type="module" src="/src/figures.js"></script>
+</body>
+</html>
