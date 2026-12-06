@@ -175,6 +175,23 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   (Platynereis F1 0.97 on the two youngest stacks, 0.62 on the oldest): crowded nuclei merge. The StarDist demo
   set fails because one global threshold marks twice the labelled foreground in its noisy, blurred images, so objects
   merge before splitting; learned models (StarDist, EmbedSeg, Cellpose) are the right tool there.
+
+  Compared with Cellpose 3 (`scripts/bench_cellpose.py`, run in `.venv-cp`): pretrained `nuclei` and `cyto3`, no
+  fine-tuning, in full 3D (`do_3D`, anisotropy from the voxel size) and as 2D slices joined across z (`CP_STITCH=0.25`).
+  Cellpose gets the median annotated equivalent diameter of each set and a minimum size of a sphere of diameter / 6
+  (the viewer's rule). F1 at IoU ≥ 0.5, counts summed per set:
+
+  | Data | Ours | 3D nuclei | 3D cyto3 | slices nuclei | slices cyto3 |
+  |---|---|---|---|---|---|
+  | Mouse skull nuclei (38) | **0.85** | 0.56 | 0.73 | 0.24 | 0.67 |
+  | Platynereis ISH confocal (163) | **0.60** | 0.05 | 0.22 | 0.00 | 0.04 |
+  | StarDist demo3D, 3 stacks (235) | 0.04 | 0.36 | **0.57** | 0.30 | 0.04 |
+  | Platynereis light-sheet, stacks 000 / 200 / 350 (628) | **0.71** | 0.19 | 0.05* | 0.06 | 0.57 |
+
+  \* stacks 000 and 200 only (stack 350 did not finish); 3,622 objects found for 236 annotated. The skull set was run
+  at 1 × 1 × 1 voxels (our result is the same at the published size; Cellpose did worse with it). On Apple silicon,
+  Cellpose 3D took up to 43 min on one 113 × 660 × 700 stack. Our defaults were chosen on these images and Cellpose
+  was not fine-tuned, so this compares the methods as shipped, not their best; a fine-tuning test needs held-out images.
   The one synthetic miss is two nuclei whose centres are 5.1 µm apart with 5 µm radii (half fused). Classical methods
   only: dim or unevenly lit regions (one global threshold) and crowded tissue need a learned model (planned). Files
   without a z step (cells3d) need it entered under the dataset info.

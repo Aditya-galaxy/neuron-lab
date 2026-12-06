@@ -78,3 +78,4 @@ table.data tr.ref td { color: var(--dim); }
 }
 @media (max-width: 560px) { .grid4 { grid-template-columns: 1fr; } }
 .logo { display: inline-flex; align-items: center; gap: 9px; } .logo .mark { display: block; }
+.tblHead { margin: 34px 0 6px; font-size: 18px; } p.note { color: var(--dim); font-size: 13.5px; margin: 8px 0 14px; } table.data td b { font-weight: 650; }

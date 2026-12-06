@@ -94,9 +94,24 @@
           </tbody>
         </table>
       </div>
+      <h3 class="tblHead" id="cellpose">Compared with a learned model: Cellpose 3</h3>
+      <p class="sub">The same annotations, run through Cellpose 3's pretrained <code>nuclei</code> and <code>cyto3</code> models without fine-tuning, in its two 3D modes: full 3D, and 2D slices joined across z (stitch threshold 0.25). Cellpose was given the median annotated object size of each image set, the published voxel spacing and a minimum size of a sphere one sixth of that diameter, the same rule our method uses. F1 at IoU ≥ 0.5; the best score in each row is in bold.</p>
+      <div class="tableWrap">
+        <table class="data">
+          <thead><tr><th>Dataset</th><th>Ours</th><th>Cellpose 3D nuclei</th><th>Cellpose 3D cyto3</th><th>Slices nuclei</th><th>Slices cyto3</th></tr></thead>
+          <tbody>
+            <tr><td>Mouse skull nuclei (38 annotated)</td><td><b>0.85</b></td><td>0.56</td><td>0.73</td><td>0.24</td><td>0.67</td></tr>
+            <tr><td>Platynereis confocal nuclei (163)</td><td><b>0.60</b></td><td>0.05</td><td>0.22</td><td>0.00</td><td>0.04</td></tr>
+            <tr><td>StarDist 3D demo, 3 stacks (235)</td><td>0.04</td><td>0.36</td><td><b>0.57</b></td><td>0.30</td><td>0.04</td></tr>
+            <tr><td>Platynereis light-sheet, 3 of the 9 stacks (628)</td><td><b>0.71</b></td><td>0.19</td><td>0.05*</td><td>0.06</td><td>0.57</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">* Two of the three stacks; the third did not finish. On those two Cellpose found 3,622 objects for 236 annotated nuclei. Cellpose ran on this Mac (Apple silicon) and took up to 43 minutes on a single large stack.</p>
+      <p class="sub">Read with care. Our default split depth was chosen on these images and Cellpose was not fine-tuned on any of them, so the table measures each method as it ships, not the best either can do. On these sets the pretrained models are less accurate than the classical pipeline except on the noisy, blurred StarDist images, where a global threshold fails and Cellpose's 3D <code>cyto3</code> model is clearly better. The right model and mode change from set to set: joining 2D slices rescues Platynereis light-sheet (0.05 → 0.57) and ruins the StarDist set (0.57 → 0.04). Fine-tuning would likely help Cellpose (not tested here); a fair test of that needs images held out from training.</p>
       <div class="cols2">
         <div><h3>Checked</h3><ul><li>TIFF reader: voxel values and sums identical to <code>tifffile</code> for plain, ImageJ and OME-TIFF.</li><li>Threshold masks identical to <code>scipy.ndimage</code>; measurements identical to NumPy on test images.</li><li>Label TIFF export: voxel-identical, calibration read correctly by <code>tifffile</code>.</li></ul></div>
-        <div><h3>Limitations</h3><ul><li>Classical methods: one global threshold, so dim or unevenly lit regions fragment; dense tissue needs a learned model.</li><li>An image is loaded into memory at one resolution level (about 17 million voxels per channel).</li><li>Crowded nuclei merge: on Platynereis, F1 falls from 0.97 on the youngest embryos to 0.62 on the oldest.</li><li>Noisy, blurred images defeat a global threshold (StarDist demo set: twice the labelled foreground, F1 0.04). Learned models such as StarDist, EmbedSeg and Cellpose are the right tool there.</li><li>The default split depth was chosen on these same images, so this table measures the defaults; it is not a held-out benchmark.</li></ul></div>
+        <div><h3>Limitations</h3><ul><li>Classical methods: one global threshold, so dim or unevenly lit regions fragment; dense tissue needs a learned model.</li><li>An image is loaded into memory at one resolution level (about 17 million voxels per channel).</li><li>Crowded nuclei merge: on Platynereis, F1 falls from 0.97 on the youngest embryos to 0.62 on the oldest.</li><li>Noisy, blurred images defeat a global threshold (StarDist demo set: twice the labelled foreground, F1 0.04). A learned model is the right tool there (Cellpose 3D cyto3: F1 0.57, see the comparison above).</li><li>The default split depth was chosen on these same images, so this table measures the defaults; it is not a held-out benchmark.</li></ul></div>
       </div>
     </section>
 
