@@ -225,6 +225,18 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
   (measured 0.51 µm and 1.02 µm), so centroids are moved to the finest grid (−0.96 µm in x and y). After removing that
   shift, centroids agree between levels to a median of 0.67 µm.
 
+### Levels 2–3: one neuron and its synapses (milestone 2)
+- Neuron: H01 proofread cell 4582188328 (layer 3 pyramidal, one of the 104 corrected by hand). Its mesh is streamed from
+  the H01 bucket by the viewer's reader (level 3, then level 2); vertices and triangles match CloudVolume at both levels.
+- Synapses: the authors' list for this cell (`proofread_104/synapse_locations.csv`): 5,140 inputs and 304 outputs.
+  The excitatory/inhibitory type comes from the c3 synapse annotations, read by a decoder written from the Neuroglancer
+  spec (`scripts/build_zoom_m2.py`): 4,638 inputs via the `post_synaptic_cell` index and the rest via the spatial index;
+  all 5,444 matched bit-exactly by pre and post point. Inputs: 3,204 excitatory, 1,936 inhibitory (machine-classified).
+- Checks (`scripts/verify_zoom_m2.py`): 60 random synapses re-read from the separate `by_id` index have identical
+  geometry and type; every synapse lies within 1 µm of the neuron's level-1 surface (median 0.02 µm, max 0.63 µm).
+- Caveat shown on the page: 102 of the 304 outputs are classified inhibitory, though a pyramidal cell's outputs should
+  all be excitatory, a sign of the classifier's error rate.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the

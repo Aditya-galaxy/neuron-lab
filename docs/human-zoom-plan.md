@@ -52,7 +52,7 @@ shows it beside the cleft at the same scale. An optional "in place" view would b
 
 ## Milestones
 
-**Status 2026-12-06: milestone 1 shipped** (https://neuronlab.web.app/zoom). Decisions made on the way:
+**Status 2026-12-07: milestone 2 shipped** (neuron 4582188328 and its 5,444 synapses; checks in the README). Milestone 1 shipped 2026-12-06 (https://neuronlab.web.app/zoom). Decisions made on the way:
 - BigBrain licence confirmed: CC BY-NC-SA 4.0 (License.txt in the release). Derived files carry the same licence;
   the non-commercial clause matters if the site is ever sold.
 - The H01 paper does not state which hemisphere, so the atlas region is marked on both.

@@ -6,6 +6,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { openMeshes } from '../viewer/precomputed.js';
+import { loadCellMesh } from '../viewer/cellmesh.js';
 
 const D = '/data/zoom/';
 const $ = (id) => document.getElementById(id);
@@ -13,7 +15,7 @@ const FOV = 35, TAN = Math.tan((FOV * Math.PI) / 360);
 const UNIT_NM = { brain: 1e6, block: 1e3 }; // one scene unit in nm
 const WHOLE_BRAIN_MM = 150; // reference width for the "× zoom" readout
 
-let M, OV;
+let M, OV, N; // N: the neuron and its synapses (m2.json)
 const S = {}; // per-scene: renderer, scene, camera, controls, el
 let active = 'brain', step = -1, anim = null;
 
@@ -234,6 +236,18 @@ function defineSteps() {
       body: 'Zoomed into layers 2 and 3. The red tubes are the blood vessels traced through the volume, down to capillaries a few micrometres wide, threading between the cell bodies. Drag to turn the slab; scroll to zoom.',
       data: [['Display', '<b class="d">Cells drawn see-through</b> here so the vessels behind them show'], ['Vessels', M.vessels ? `${fmtN(M.vessels.segments)} vessel segments, dataset meshes (level ${M.vessels.lod}); ${M.vessels.simplified === 'none' ? 'not simplified' : '<b class="d">simplified for display</b> to ' + fmtN(M.vessels.triangles) + ' triangles'}` : 'not loaded'], ['Cells', 'Same cell bodies; dot size is coarse (2 µm voxels)'], LIC_H01],
       view: () => { const L = C.layers.L2.centroid_um, L3 = C.layers.L3.centroid_um, c = block.ctr; const p = new THREE.Vector3((L[0] + L3[0]) / 2 - c[0], (L[1] + L3[1]) / 2 - c[1], 0).applyEuler(block.group.rotation); return { target: p, dir: new THREE.Vector3(0.45, -0.35, 1), up: new THREE.Vector3(0, 1, 0), field: 300 }; } },
+    { scene: 'block', title: 'One neuron', cells: 0.07, vessels: 0, neuron: 1,
+      body: `One pyramidal neuron from layer 3, traced in full by the H01 team. The cell body sits in layer 3; the apical dendrite climbs toward the surface and the basal dendrites spread around the cell body. It is one of the 104 cells the authors corrected by hand.`,
+      data: [['Cell', `H01 proofread cell ${N.cell} (tags: ${N.tags.join(', ')}); cell body ${N.soma.diameter_um} µm across`], ['Shape', 'The dataset\'s own surface mesh, streamed from the H01 bucket and decoded in your browser (coarse level first, then level 2: 571,892 triangles)'], ['Checked', 'Same vertices and triangles as CloudVolume at both levels'], ['Other cells', '<b class="d">Dimmed</b> so the neuron stands out'], LIC_H01],
+      view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(wide() ? -200 : 0, 90, 0)), dir: new THREE.Vector3(0.3, -0.25, 1), up: new THREE.Vector3(0, 1, 0), field: 820 }) },
+    { scene: 'block', title: 'Its synapses', cells: 0.08, vessels: 0, neuron: 1, syn: 1,
+      body: `Every dot is a synapse on this neuron: ${fmtN(N.inputs.n)} inputs it receives and ${fmtN(N.outputs.n)} outputs it makes along its axon. Orange inputs are excitatory, blue are inhibitory. Near the cell body almost all inputs are inhibitory (85 of 89 within 30 µm); out on the dendrites about a third are (36% beyond 60 µm).`,
+      data: [['Synapses', `${fmtN(N.inputs.n)} inputs and ${fmtN(N.outputs.n)} outputs, from the authors' list for this proofread cell`], ['Type', `Excitatory ${fmtN(N.counts.post.excitatory)}, inhibitory ${fmtN(N.counts.post.inhibitory)} inputs; <b class="d">machine-classified</b> by the H01 team${N.counts.post.unmatched ? `; ${fmtN(N.counts.post.unmatched)} not matched (grey)` : ''}`], ['Outputs', `White. The classifier calls ${fmtN(N.counts.pre.inhibitory)} of the ${fmtN(N.outputs.n)} <b class="d">inhibitory</b>, but a pyramidal cell's outputs should all be excitatory: a sign of its error rate`], ['Checked', 'Every synapse matched bit-exactly to the dataset\'s annotations (relationship and spatial indexes) and lies within 1 µm of this neuron\'s surface (median 0.02 µm)'], ['Markers', '<b class="d">Dots mark positions</b>; they are drawn larger than a synapse so they can be seen'], LIC_H01],
+      view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(wide() ? -100 : 0, 40, 0)), dir: new THREE.Vector3(0.2, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 420 }) },
+    { scene: 'block', title: 'Along one dendrite', cells: 0, vessels: 0, neuron: 1, syn: 1,
+      body: 'Closer, on the stretch of dendrite with the most inputs. Each dot sits where the electron microscope shows a synapse onto this cell. Next comes the synapse itself, in the electron microscope (milestone 3).',
+      data: [['Synapses', 'Same synapses, at their measured positions (8 × 8 × 33 nm voxels)'], ['Markers', '<b class="d">Dots mark positions</b>, about 1 µm across on screen at this scale; a synapse\'s contact is a few hundred nanometres'], LIC_H01],
+      view: () => ({ target: N.dense.clone(), dir: new THREE.Vector3(0.35, -0.2, 1), up: new THREE.Vector3(0, 1, 0), field: 45 }) },
   ];
   $('stepAll').textContent = STEPS.length;
 }
@@ -252,6 +266,7 @@ function setVis(st) {
     if (block.vessels) { const o = st.vessels ?? 1; block.vessels.material.opacity = o; block.vessels.material.transparent = o < 1; block.vessels.material.needsUpdate = true; block.vessels.visible = o > 0; }
     block.showLabels = !!st.labels;
   }
+  if (neuron.group) { neuron.group.visible = !!st.neuron; neuron.syn.visible = !!st.syn; }
 }
 function fade(u, to) { const from = u.value, t0 = performance.now(); const f = () => { const k = Math.min(1, (performance.now() - t0) / 700); u.value = from + (to - from) * k; if (k < 1) requestAnimationFrame(f); }; f(); }
 
@@ -278,8 +293,54 @@ async function show(i) {
     return;
   }
   if (st.scene === 'block') await ensureBlock();
+  if (st.neuron) {
+    if (!neuron.mesh) { $('loading').textContent = 'Loading the neuron from the H01 bucket…'; $('loading').classList.remove('hidden'); }
+    await ensureNeuron(); $('loading').classList.add('hidden');
+  }
+  else if (st.scene === 'block') ensureNeuron().catch(() => {}); // prefetch the next level (mesh streams from the H01 bucket)
   setActive(st.scene); setVis(st);
   goTo(st.scene, st.view(), prev === -1 ? 0 : (STEPS[prev]?.scene !== st.scene && !STEPS[prev]?.card ? 0 : 1800));
+}
+
+/* ---------- level 2-3: one neuron and its synapses ---------- */
+const neuron = {};
+// a point in H01 µm (dataset axes) -> the block scene (centred and rotated with the block group)
+const wide = () => S.block.camera.aspect > 1.2; // room to move the subject clear of the caption
+function nPos(p) { const c = block.ctr; return new THREE.Vector3(p[0] - c[0], p[1] - c[1], p[2] - c[2]).applyEuler(block.group.rotation); }
+let neuronReady = null;
+function ensureNeuron() {
+  if (!neuronReady) neuronReady = (async () => {
+    await ensureBlock();
+    const g = new THREE.Group(); block.group.add(g); neuron.group = g;
+    const c = block.ctr;
+    // synapse markers (µm, same frame as the cells)
+    const pts = [], col = [], cc = new THREE.Color();
+    const add = (S, out) => { for (let i = 0; i < S.type.length; i++) {
+      pts.push(S.pos[3 * i] - c[0], S.pos[3 * i + 1] - c[1], S.pos[3 * i + 2] - c[2]);
+      cc.setHex(out ? 0xf4f4f6 : S.type[i] === 2 ? 0xffa01c : S.type[i] === 1 ? 0x35a7ff : 0x777a80); col.push(cc.r, cc.g, cc.b); } };
+    add(N.inputs, false); add(N.outputs, true);
+    // the 25 µm stretch of dendrite (away from the cell body) with the most inputs, for the close-up
+    const bins = new Map(), so = N.soma.centroid_um;
+    for (let i = 0; i < N.inputs.type.length; i++) { const p = N.inputs.pos.slice(3 * i, 3 * i + 3);
+      if (Math.hypot(p[0] - so[0], p[1] - so[1], p[2] - so[2]) < 60) continue;
+      const k = p.map((v) => Math.floor(v / 25)).join(','); const b = bins.get(k) || [0, 0, 0, 0]; b[0]++; b[1] += p[0]; b[2] += p[1]; b[3] += p[2]; bins.set(k, b); }
+    const best = [...bins.values()].sort((a, b) => b[0] - a[0])[0];
+    N.dense = nPos([best[1] / best[0], best[2] / best[0], best[3] / best[0]]);
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    neuron.synMat = new THREE.ShaderMaterial({ uniforms: { k: { value: 1 } }, depthTest: true,
+      vertexShader: `attribute vec3 color; uniform float k; varying vec3 vC; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(1.0 * k / -mv.z, 3.5, 22.); vC = color; }`,
+      fragmentShader: `varying vec3 vC; void main(){ vec2 d = gl_PointCoord * 2. - 1.; float r = dot(d,d); if (r > 1.) discard; gl_FragColor = vec4(vC * (.7 + .3 * sqrt(1. - r)), 1.); }` });
+    neuron.syn = new THREE.Points(sg, neuron.synMat); neuron.syn.renderOrder = 3; g.add(neuron.syn);
+    // the neuron's own mesh, streamed from the H01 bucket: coarse level first, then level 2
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf2eee6, emissive: 0x4a4640, roughness: 0.6, metalness: 0 });
+    const place = (cm) => { const P = new Float32Array(cm.pos.length); for (let i = 0; i < P.length; i++) P[i] = cm.pos[i] / 1000 - c[i % 3];
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setIndex(new THREE.BufferAttribute(cm.tri, 1)); geo.computeVertexNormals();
+      if (neuron.mesh) { neuron.mesh.geometry.dispose(); neuron.mesh.geometry = geo; } else { neuron.mesh = new THREE.Mesh(geo, mat); g.add(neuron.mesh); } };
+    const Ms = await openMeshes(N.mesh.source, N.mesh.dir), man = await Ms.manifest(N.cell);
+    place(await loadCellMesh(Ms, man, 3));
+    loadCellMesh(Ms, man, 2).then(place).catch((e) => console.warn('finer mesh', e));
+  })();
+  return neuronReady;
 }
 
 let blockReady = null;
@@ -306,6 +367,7 @@ function frame() {
   const s = S[active];
   if (active === 'block' && block.cellMat) {
     block.cellMat.uniforms.k.value = (s.el.clientHeight * s.r.getPixelRatio()) / (2 * TAN);
+    if (neuron.synMat) neuron.synMat.uniforms.k.value = block.cellMat.uniforms.k.value;
     for (const L of block.labels) {
       tmp.copy(L.p).applyMatrix4(block.group.matrixWorld).project(s.camera);
       L.el.style.left = `${(tmp.x * 0.5 + 0.5) * s.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * s.el.clientHeight}px`;
@@ -328,6 +390,7 @@ async function main() {
   S.brain.controls.minDistance = distFor(1.5, S.brain.camera); S.brain.controls.maxDistance = 900;
   S.block.controls.minDistance = 40; S.block.controls.maxDistance = 40000;
   M = await (await fetch(D + 'm1.json')).json();
+  N = await (await fetch(D + 'm2.json')).json();
   const [buf, ov, t80, t20] = await Promise.all([bin(M.brain.file), fetch(D + M.overlay.file).then((r) => r.json()), tex(D + 'section80.jpg'), tex(D + 'section20.jpg')]);
   OV = ov; buildBrain(buf, t80, t20); resize(); defineSteps();
   $('cardA').textContent = 'Whole post-mortem brain of a 65-year-old man with no known neurological disease. Fixed, embedded in paraffin, cut into 7,404 coronal sections of 20 µm, stained for cell bodies and imaged by light microscopy (Amunts et al. 2013).';
@@ -339,8 +402,8 @@ async function main() {
   if (matchMedia('(max-width: 700px)').matches) $('capMore').open = false;
   if (new URLSearchParams(location.search).has('noui')) { document.body.classList.add('noui'); resize(); } // for figures
   const want = +(new URLSearchParams(location.search).get('step') || 1) - 1;
+  frame(); // render while the first step's data loads
   await show(Math.max(0, Math.min(STEPS.length - 1, want)));
-  frame();
   if (want < 5) ensureBlock(); // prefetch the next level in the background
 }
 main().catch((e) => { $('loading').textContent = 'Could not load the data: ' + e.message; console.error(e); });
