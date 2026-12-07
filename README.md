@@ -298,6 +298,45 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
   3,686,400 EM pixels and 0 of 921,600 mask pixels differ, and the partner ids are the same. This only holds with
   numpy's round-half-to-even for the crop centre; `Math.round` moved the M6 crop by 2 px.
 
+### Mouse beside human (milestone 8)
+- Steps 26–29: a specimen-jump card (H01 to MICrONS), then a column of mouse visual cortex beside one of human
+  temporal cortex at one scale, lined up at the top of layer 2/3: layers with their thickness, cells coloured
+  neuron / glia, and one pyramidal neuron each. A third scene in µm (`stageCmp`); data in `m8.json` + `m8.bin` (2.4 MB).
+- Mouse data, token-free: `nucleus_detection_v0.csv` and `nucleus_neuron_svm.csv` (static files on BossDB open data,
+  `bossdb-open-data/iarpa_microns/minnie/minnie65/`) and `aibs_metamodel_celltypes_v661` (static copy of materialization
+  1412, `gs://mat_dbs/public/minnie65_phase3_v1/v1412/`). Positions are in 4 × 4 × 40 nm voxels. The 12,894 recorded
+  cells used elsewhere are not used for density: they are a biased subset.
+- Mouse layers: in a 500 × 400 µm box inside V1 (x 450–950, z 650–1050 µm), depth measured along the normal to
+  the layers (they tilt -4.92° in x, fitted from the 23P|4P crossing). Boundaries where the most common
+  excitatory type changes (23P→4P→5P→6P, machine types); top of L2/3 and of white matter where neuron density
+  crosses half its level inside the layer. L2/3 166, L4 118, L5 144, L6 210 µm. L1 is not measured: the volume stops
+  about 108 µm above L2/3.
+- Human layers: the authors' layer map, thickness as the median along the normal (fitted to the L3|L4 boundary):
+  L2 314, L3 471, L4 294, L5 495, L6 272 µm, L2–L6 1834 µm (mouse 638 µm). L1 is not measured: the
+  slab's edge cuts it at a slant.
+- Human cell types: the H01 c3 segment properties carry the authors' labels (layer, neuron / glial / blood-vessel
+  cell, subtypes) for 46,637 segments. Each of the 49,364 cell bodies is linked by reading c3 (2 µm level) at its
+  centre, or the commonest labelled id in its 3 × 3 × 3 neighbourhood: 44,975 + 2,988 linked, 1,401 not (grey).
+  Totals: 15,836 neurons, 31,245 glia.
+- Neurons per mm³ (L2/3, L4, L5, L6): mouse 240k, 271k, 166k, 193k; human 26k, 31k, 17k, 13k.
+  Glia per neuron in L2/3: mouse 0.166, human 0.741. Per mm³ of tissue as each data set gives it,
+  with no shrinkage correction. The mouse values are higher than typical light-microscopy counts, and the page says so.
+- Columns: each is 0.5 mm wide and 60 µm thick. The mouse column is centred on its neuron. The human column is
+  chosen by rule: 0.5 mm where every boundary from L1|L2 to L6|WM lies inside the volume and the boundaries spread
+  least (centre u = 2498 µm along the layers). The column through the human neuron leaves the volume
+  before L6, so the neuron is drawn 721 µm sideways, at its own depth below the top of L2, and the caption
+  says so. Cells are drawn from 110 µm above L2/3 to 150 µm into white matter, all at one dot size.
+- Neurons: human 4582188328 (the story's cell). Mouse nucleus 292713, chosen by rule: the proofread whole-cell
+  23P in the box whose soma is nearest the middle of L2/3. Both are level-2 meshes, simplified for display to
+  60,000 triangles.
+- `scripts/build_zoom_m8.py` builds it (about 35 s once the c3 lookup is cached; that lookup reads the 2 µm c3
+  level, about 5 min). `scripts/verify_zoom_m8.py` checks it independently. Mouse boundaries from the recorded
+  cells' own layer calls are within 5 µm. Mouse density from the other classifier, in a shifted box, is within 6%.
+  For human layers, the map agrees with the cell's own layer tag for 94.7% of cells. Human L2–L6 counts from the
+  tags are within 5%. That L3 alone differs by 12% is reported, not hidden: the tags and the map place cells near
+  boundaries differently, and the authors left 1,515 cells layer-unclassified. Human thickness from straight
+  boundary fits is within 7%. Both meshes enclose their own soma point.
+
 ### Scroll story and homepage hero (milestone 5, polish)
 - `/zoom` is a scroll story: the 3D stage is pinned full-screen, and each of the 18 steps is one screen with a short
   headline and one line. Scrolling (or the rail, arrow keys, `?step=N` / `#step-N`) moves the camera. The full

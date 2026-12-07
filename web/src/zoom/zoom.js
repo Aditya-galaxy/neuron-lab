@@ -2,6 +2,7 @@
 // and a glutamate receptor molecule from the PDB (shown beside the synapse; the in-place view is labelled Model).
 // Two scenes in their own units (brain in mm, H01 block in µm), each with its own renderer, cross-faded at the
 // specimen jump. Everything drawn is measured data built by scripts/build_zoom_m1.py; display choices are captioned.
+// Milestone 8 adds a third scene (µm): a column of mouse cortex (MICrONS) beside one of human cortex (H01), at one scale.
 import { loadLive, open as openLive0 } from './live.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -14,10 +15,10 @@ import { loadCellMesh } from '../viewer/cellmesh.js';
 const D = '/data/zoom/';
 const $ = (id) => document.getElementById(id);
 const FOV = 35, TAN = Math.tan((FOV * Math.PI) / 360);
-const UNIT_NM = { brain: 1e6, block: 1e3 }; // one scene unit in nm
+const UNIT_NM = { brain: 1e6, block: 1e3, cmp: 1e3 }; // one scene unit in nm
 const WHOLE_BRAIN_MM = 150; // reference width for the "× zoom" readout
 
-let M, OV, N, Y, R, Yi, Ri; // N: the neuron and its synapses (m2.json); Y / Yi: the excitatory (m3) and inhibitory (m6) synapse at 4 nm; R / Ri: their receptors (m4, m6r)
+let M, OV, N, Y, R, Yi, Ri, C8; // C8: mouse beside human (m8.json). N: the neuron and its synapses (m2.json); Y / Yi: the excitatory (m3) and inhibitory (m6) synapse at 4 nm; R / Ri: their receptors (m4, m6r)
 const SYD = {}, RD = {}; // by key: exc / inh synapses, nmda / gaba receptors
 const curSy = () => (explore.open ? 'live' : STEPS[step]?.sy || 'exc');
 const S = {}; // per-scene: renderer, scene, camera, controls, el
@@ -195,6 +196,7 @@ const BB_DATA = [
 ];
 const LIC_BB = ['Licence', 'CC BY-NC-SA 4.0 · <a href="https://bigbrain.loris.ca" target="_blank" rel="noopener">BigBrain</a> · Amunts et al., Science 2013'];
 const LIC_H01 = ['Licence', 'CC BY 4.0 · <a href="https://h01-release.storage.googleapis.com/landing.html" target="_blank" rel="noopener">H01</a> · Shapson-Coe et al., Science 2024'];
+const SRC_MICRONS = ['Mouse data', 'MICrONS Consortium, <i>Nature</i> 640:435 (2025), <a href="https://doi.org/10.1038/s41586-025-08790-w" target="_blank" rel="noopener">doi:10.1038/s41586-025-08790-w</a> · <a href="https://www.microns-explorer.org/cortical-mm3" target="_blank" rel="noopener">microns-explorer.org</a>'];
 const H01_DATA = [
   ['Specimen', 'H01: surgical sample of anterior middle temporal gyrus, removed to reach an epileptic focus in the hippocampus'],
   ['Method', 'Serial-section electron microscopy (4 nm pixels, ~33 nm sections), cell bodies and vessels segmented by the authors'],
@@ -314,6 +316,39 @@ function defineSteps() {
       body: `Your turn. Every dot is one of this neuron's ${fmtN(N.inputs.n + N.outputs.n)} synapses (orange excitatory and blue inhibitory inputs, white outputs). Click or tap one to open it at 4 nm (it takes 5–30 seconds): your browser reads the electron micrographs and both segmentations straight from the public H01 data, the same way the two synapses above were made. These are not picked by us, so some will be unclear: seen edge-on, cut at a slant, or with a missing or wrong automatic outline.`,
       data: [['Read', 'Live from the H01 bucket (4nm_raw, proofread_104, c3), a few megabytes per synapse, by the same reader as this site\'s Viewer'], ['Crop', '2.56 µm square at 4 nm pixels, 9 sections of 33 nm, centred between the annotation\'s two points, as for the two synapses above'], ['Outlines', 'Green: the proofread neuron. Magenta: the partner cell\'s segment in the automatic segmentation (c3), as named by the synapse annotation itself (read from its index in the bucket). <b class="d">Machine segmentation</b>: a c3 segment can be only a piece of the partner cell'], ['Checked', 'Opening the two shipped synapses here gives exactly the same pixels as the Python build (0 of 3,686,400 image pixels and 0 of 921,600 label pixels differ, for each) and the same partner cells. Each annotation\'s points are checked against the synapse list before it is drawn'], ['Type', '<b class="d">Machine-classified</b> by the H01 team'], LIC_H01],
       view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(0, 40, 0)), dir: new THREE.Vector3(0.2, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 420 }) },
+    { card: { to: 'cmp', h: 'From human to mouse', at: 'Before: H01', bt: 'After: MICrONS',
+        a: 'About 1 mm³ of human temporal cortex, removed in epilepsy surgery; electron microscopy at 4 nm pixels, sections about 33 nm thick (Shapson-Coe et al. 2024).',
+        b: 'About 1 mm³ of visual cortex from one mouse, whose cells were first recorded alive; electron microscopy at 4 nm pixels, sections about 40 nm thick (MICrONS Consortium 2025).',
+        why: 'A different species, animal, lab and preparation. Each column is measured in its own data set\'s terms, and the two define layers differently (stated in each step). Nothing is blended: the two sit side by side, at one scale.' },
+      title: 'Specimen jump',
+      body: 'From here on the picture shows two samples at once: mouse visual cortex (left) and the human temporal cortex you have been in (right).',
+      data: [] },
+    { scene: 'cmp', cmp: { tint: 0, cells: 1, neurons: 0 }, title: 'Mouse beside human',
+      body: () => `Each column is a slab of real cell positions, 0.5 mm wide and ${C8.mouse.slab.thickness_um} µm thick, drawn at one scale: mouse visual cortex on the left, human temporal cortex on the right, lined up at the top of layer 2/3. From there down to the white matter the mouse cortex is ${C8.m26} µm thick and the human ${fmtN(C8.h26)} µm, ${(C8.h26 / C8.m26).toFixed(1)} times deeper. Layer 1 is cropped in both: neither sample holds all of it here.`,
+      data: () => [['Mouse layers', `Boundaries where the most common excitatory cell type changes (23P, 4P, 5P, 6P), as classified by <b class="d">machine</b> (MICrONS cell-type model aibs_metamodel_celltypes_v661), measured along the normal to the layers (they tilt ${Math.abs(C8.mouse.tilt_deg).toFixed(1)}° in this box). Top of L2/3 and of the white matter: where neuron density crosses half its level inside the layer. <b class="m">Checked</b> against the recorded cells' own layer calls: within 5 µm`],
+        ['Human layers', `The layer map drawn by the H01 authors. Thickness is the median along the normal to the layers over the whole sample (L2 ${C8.human.thickness_um.L2.median}, L3 ${C8.human.thickness_um.L3.median}, L4 ${C8.human.thickness_um.L4.median}, L5 ${C8.human.thickness_um.L5.median}, L6 ${C8.human.thickness_um.L6.median} µm); the lines are the boundaries in this column, the labels give the medians. <b class="m">Checked</b> with a second estimator (straight boundary fits): within 7%`],
+        ['Columns', `Mouse: inside V1, centred on the neuron shown later. Human: chosen by rule, the 0.5 mm where every boundary lies inside the volume and the layers are flattest (each boundary moves ${Math.round(C8.human.column.boundary_spread_um / 6)} µm on average across it)`],
+        ['Display', `One dot per cell at its measured position, <b class="d">all drawn the same size</b>; cells from ${C8.mouse.slab.above_L23_um} µm above L2/3 to ${C8.mouse.slab.below_WM_um} µm into the white matter`],
+        ['Not corrected', 'Tissue shrinks or swells by different amounts in each preparation; lengths are as each data set gives them'],
+        SRC_MICRONS, LIC_H01],
+      view: () => cmpView(-890, 2500, 2700) },
+    { scene: 'cmp', cmp: { tint: 1, cells: 1, neurons: 0 }, title: 'Neurons and glia',
+      body: () => { const m = C8.mouse.layers['L2/3'], h = C8.human.layers['L2/3']; return `Now each dot is coloured by what kind of cell it is: warm for neurons, blue for glia (red: cells of the blood vessel wall, grey: not typed). In layer 2/3 the mouse packs ${fmtN(Math.round(m.neurons_per_mm3 / 1000) * 1000)} neurons into a cubic millimetre and the human ${fmtN(Math.round(h.neurons_per_mm3 / 1000) * 1000)}, about ${Math.round(m.neurons_per_mm3 / h.neurons_per_mm3)} times fewer. This human sample has ${(h.glia_per_neuron).toFixed(2)} glia for every neuron there; the mouse ${(m.glia_per_neuron).toFixed(2)}.`; },
+      data: () => [['Mouse cells', `${fmtN(C8.mouse.layers['L2/3'].neurons)} neurons and ${fmtN(C8.mouse.layers['L2/3'].glia)} glia in L2/3 of a ${C8.mouse.box_um.x[1] - C8.mouse.box_um.x[0]} × ${C8.mouse.box_um.z[1] - C8.mouse.box_um.z[0]} µm box of V1: every nucleus over 25 µm³ (nucleus_detection_v0), typed by the <b class="d">machine</b> cell-type model (neurons; glia: astrocytes, oligodendrocytes and their precursors, microglia; pericytes shown as vessel cells). A second, independent classifier (nucleus_neuron_svm) gives neuron densities within 6%`],
+        ['Human cells', `Every cell body of the H01 segmentation, typed by <b class="d">the H01 authors' own cell labels</b> (neuron, glia, blood-vessel cell), found by reading the automatic segmentation at each cell body's centre (${fmtN(C8.human.link.centre_hits + C8.human.link.neighbour_hits)} of ${fmtN(C8.human.link.cells)} linked; the rest grey). Layer of each cell from the authors' layer map, density over that layer's volume in the map`],
+        ['Densities', `Neurons per mm³, L2/3, L4, L5, L6. Mouse ${['L2/3', 'L4', 'L5', 'L6'].map((k) => fmtN(Math.round(C8.mouse.layers[k].neurons_per_mm3 / 1000)) + 'k').join(', ')}; human ${['L2/3', 'L4', 'L5', 'L6'].map((k) => fmtN(Math.round(C8.human.layers[k].neurons_per_mm3 / 1000)) + 'k').join(', ')}`],
+        ['Not corrected', 'Per cubic millimetre of tissue as each data set gives it, with no correction for shrinkage during preparation; the mouse values are higher than typical light-microscopy counts in mouse cortex'],
+        ['Checked', `Human counts by the authors' own layer tags instead of the map: same layer for 94.7% of cells, L2–L6 totals within 5%`],
+        SRC_MICRONS, LIC_H01],
+      view: () => cmpView(-430, 1800) },
+    { scene: 'cmp', cmp: { tint: 1, cells: 0.3, neurons: 1 }, title: 'One pyramidal neuron each',
+      body: () => `A pyramidal neuron from each column's upper layers, at the same scale. The mouse cell's body sits ${C8.mouse.neuron.soma_depth_below_L23_top_um} µm below the top of layer 2/3; the human cell's sits ${C8.human.neuron.soma_depth_below_L23_top_um} µm down, in layer 3. Each reconstruction, axon included as far as it was traced in its volume, spans ${C8.mouse.neuron.depth_extent_um} µm (mouse) and ${C8.human.neuron.depth_extent_um} µm (human) from top to bottom.`,
+      data: () => [['Mouse neuron', `Nucleus ${C8.mouse.neuron.nucleus_id}: proofread whole cell in V1, type 23P (<b class="d">machine</b>). Chosen by rule: of the proofread 23P cells in the box, the one whose cell body is nearest the middle of L2/3`],
+        ['Human neuron', `Cell ${C8.human.neuron.cell}, the proofread layer 3 pyramidal neuron of the story. <b class="d">Moved sideways</b> along the layers by ${(C8.human.column.neuron_shift_um / 1000).toFixed(2)} mm into the column, kept at its own depth below the top of L2`],
+        ['Shape', `Each data set's own surface mesh (level 2), <b class="d">simplified for display</b> from ${fmtN(C8.mouse.neuron.triangles_full)} (mouse) and ${fmtN(C8.human.neuron.triangles_full)} (human) to ${fmtN(C8.human.neuron.triangles)} triangles each`],
+        ['Not compared', 'Total dendrite length or branching: both cells run into the edges of their volumes, so neither is complete'],
+        SRC_MICRONS, LIC_H01],
+      view: () => cmpView(-290, 1800) },
   ];
   // Headline, one line and a kicker per step (the full caption and data go in "How we know")
   const HEADS = [
@@ -342,6 +377,10 @@ function defineSteps() {
     [`PDB ${Ri.meta.id} · ${Ri.meta.resolution_A} Å`, 'Five chains, one pore.', 'α1 blue, β2 gold, γ2 lilac. GABA binds at two sites; the pore then lets chloride in.'],
     ['<span class="warn">Model</span>', 'Where it would sit.', '<b class="warn">A model, not a measurement:</b> the receptor drawn in the cell body\'s membrane, facing the axon ending.'],
     ['Your turn', 'Open any synapse.', 'Click or tap any dot to see that synapse at 4 nm, read live from the H01 data in your browser (5–30 s).'],
+    null,
+    ['Mouse beside human', 'Same scale, side by side.', 'Layers 2 to 6 of a mouse and of a human cortex, from top of layer 2/3 down to white matter. Real cell positions.'],
+    ['Neurons and glia', 'Fewer neurons, more glia.', 'Warm dots are neurons, blue dots glia. The human column has far fewer neurons per cubic millimetre, and more glia for each one.'],
+    ['Two neurons', 'One pyramidal cell each.', 'A mouse layer 2/3 cell and the human layer 3 cell from earlier, as reconstructed, at the same scale.'],
   ];
   STEPS.forEach((st, i) => { if (HEADS[i]) [st.kick, st.head, st.line] = HEADS[i]; });
 }
@@ -369,7 +408,7 @@ function buildBeats() {
 }
 function goStep(i, smooth = true) { const el = $(`step-${Math.max(0, Math.min(STEPS.length - 1, i)) + 1}`); el?.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'center' }); }
 function openSheet(i) {
-  const st = STEPS[i]; $('sheetTitle').textContent = st.title; $('sheetBody').innerHTML = st.body;
+  const st = STEPS[i]; $('sheetTitle').textContent = st.title; $('sheetBody').innerHTML = typeof st.body === 'function' ? st.body() : st.body;
   $('sheetData').innerHTML = (typeof st.data === 'function' ? st.data() : st.data).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   $('sources').classList.add('hidden'); $('sheet').classList.remove('hidden'); $('sheet').scrollTop = 0;
 }
@@ -399,14 +438,15 @@ function setVis(st) {
   }
   if (neuron.mesh) neuron.mesh.visible = !det;
   $('zctl').classList.toggle('hidden', !st.em);
+  if (cmp.mat) { const c = st.cmp || {}; fade(cmp.mat.uniforms.op, c.cells ?? 1); fade(cmp.mat.uniforms.tint, c.tint ?? 0); cmp.mouse.mesh.visible = cmp.human.mesh.visible = !!c.neurons; cmp.showLabels = !!st.cmp; }
   for (const [k, r] of Object.entries(recs)) if (r.group) placeReceptor((st.rc || 'nmda') === k ? st.rec || 0 : 0, k);
 }
 function fade(u, to) { const from = u.value, t0 = performance.now(); const f = () => { const k = Math.min(1, (performance.now() - t0) / 700); u.value = from + (to - from) * k; if (k < 1) requestAnimationFrame(f); }; f(); }
 
 function setActive(key) {
   active = key;
-  S.brain.el.classList.toggle('on', key === 'brain'); S.block.el.classList.toggle('on', key === 'block');
-  $('specimen').textContent = key === 'brain' ? 'BigBrain · whole human brain · light microscopy, 20 µm sections' : 'H01 · human temporal cortex · electron microscopy';
+  for (const k of ['brain', 'block', 'cmp']) S[k].el.classList.toggle('on', key === k);
+  $('specimen').textContent = key === 'brain' ? 'BigBrain · whole human brain · light microscopy, 20 µm sections' : key === 'cmp' ? 'MICrONS mouse · H01 human · electron microscopy' : 'H01 · human temporal cortex · electron microscopy';
 }
 
 async function show(i) {
@@ -423,6 +463,10 @@ async function show(i) {
   if (st.card?.keep) { // the previous view waits behind the card
     const p = STEPS[i - 1]; await ensureSynapse(p.sy); if (step !== i) return; setActive('block'); setVis(p); goTo('block', p.view(), 0); booted(); return;
   }
+  if (st.card?.to === 'cmp') { // the two columns wait behind the card, in grey
+    await ensureCmp(); if (step !== i) return; const nx = STEPS[i + 1];
+    goTo('cmp', nx.view(), 0); setActive('cmp'); setVis(nx); booted(); return;
+  }
   if (st.card) {
     await ensureBlock(); if (step !== i) return;
     // the block, at the same field as the last section view, waits behind the card
@@ -431,6 +475,7 @@ async function show(i) {
     setActive('block'); setVis({ cells: 1, vessels: 1 }); booted();
     return;
   }
+  if (st.scene === 'cmp') { await ensureCmp(); if (step !== i) return; }
   if (st.scene === 'block') await ensureBlock();
   if (st.neuron) {
     if (!neuron.mesh) { $('loading').textContent = 'Loading the neuron from the H01 bucket…'; $('loading').classList.remove('hidden'); }
@@ -684,6 +729,63 @@ async function openLive(i) {
 }
 function closeLive() { if (!explore.open) return; explore.open = false; const st = STEPS[step]; setVis(st); goTo('block', st.view()); exUI.reset(); }
 
+/* ---------- milestone 8: mouse beside human ---------- */
+// Two columns in µm, each in its own frame (m8.json): x across the layers (0 at the column's centre), y = -depth below
+// the top of layer 2/3, z across the slab. Mouse on the left, human on the right, at one scale.
+const cmp = {}; let cmpReady = null;
+const XM = -450, XH = 450, HW = 250; // column centres and half-width, µm
+// wide screens: the words sit on the left, so the pair moves right a little; tall screens: centred, both columns and labels across the width
+const cmpView = (y, field, tall = 2300) => {
+  const a = S.cmp.camera.aspect, dir = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0);
+  if (a <= 1) return { target: new THREE.Vector3(170, y - 80, 0), dir, up, field: tall };
+  // landscape: the mouse column's left edge (x -700) at 45% of the width, the human labels (to x ~870) inside it
+  const off = S.cmp.el.clientWidth > 700 ? 0.16 : 0, W = Math.max(field * a, 1570 / 0.52); // scene µm across the screen
+  return { target: new THREE.Vector3(-700 - (0.45 - 0.5 - off) * W, y, 0), dir, up, field: W / a };
+};
+const KIND_COL = { 0: 0x6c6f75, 1: 0xf0d6a0, 2: 0x4f9ae8, 3: 0xd2453b }; // unknown, neuron, glia, vessel cell
+function ensureCmp() {
+  if (!cmpReady) cmpReady = (async () => {
+    const J = C8 = await (await fetch(D + 'm8.json')).json(), buf = await bin(J.file), sc = S.cmp.scene;
+    const b = J.mouse.bounds_um, t = J.human.thickness_um;
+    C8.m26 = Math.round(b.L6_WM - b.L1_L23); C8.h26 = t['L2-L6'].median;
+    cmp.mat = new THREE.ShaderMaterial({
+      uniforms: { k: { value: 1 }, op: { value: 1 }, tint: { value: 0 } }, transparent: true, depthWrite: false,
+      vertexShader: `attribute vec3 color; uniform float k; varying vec3 vC; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.8, 9. * k / -mv.z); vC = color; }`,
+      fragmentShader: `varying vec3 vC; uniform float op, tint; void main(){ vec2 d = gl_PointCoord * 2. - 1.; float r = dot(d, d); if (r > 1.) discard;
+        float s = .6 + .4 * sqrt(1. - r); gl_FragColor = vec4(mix(vec3(.74, .76, .8), vC, tint) * s, op); }` });
+    const meshMat = new THREE.MeshStandardMaterial({ color: 0xf2eee6, emissive: 0x4a4640, roughness: 0.6, metalness: 0 });
+    for (const [sp, X] of [['mouse', XM], ['human', XH]]) {
+      const p = arr(buf, J.arrays[sp + '_pos']), kd = arr(buf, J.arrays[sp + '_kind']), n = kd.length, P = new Float32Array(n * 3), Cl = new Float32Array(n * 3), c = new THREE.Color();
+      for (let i = 0; i < n; i++) { P[3 * i] = X + p[3 * i]; P[3 * i + 1] = -p[3 * i + 1]; P[3 * i + 2] = p[3 * i + 2]; c.setHex(KIND_COL[kd[i]]); Cl.set([c.r, c.g, c.b], 3 * i); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(Cl, 3));
+      const pts = new THREE.Points(g, cmp.mat); pts.renderOrder = 2; sc.add(pts);
+      const v = arr(buf, J.arrays[sp + '_v']), V = new Float32Array(v.length);
+      for (let i = 0; i < v.length; i += 3) { V[i] = X + v[i]; V[i + 1] = -v[i + 1]; V[i + 2] = v[i + 2]; }
+      const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(V, 3)); mg.setIndex(new THREE.BufferAttribute(new Uint32Array(arr(buf, J.arrays[sp + '_f'])), 1));
+      mg.computeVertexNormals(); const mesh = new THREE.Mesh(mg, meshMat); mesh.visible = false; sc.add(mesh);
+      cmp[sp] = { pts, mesh };
+    }
+    // layer boundaries: mouse straight (depth along the normal), human as traced in its column
+    const lm = new THREE.LineBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.75 }), lmD = new THREE.LineDashedMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.5, dashSize: 12, gapSize: 9 });
+    const line = (pts, mat) => { const g = new THREE.BufferGeometry().setFromPoints(pts.map(([x, y]) => new THREE.Vector3(x, y, 0))); const l = new THREE.Line(g, mat); if (mat === lmD) l.computeLineDistances(); sc.add(l); };
+    for (const k of ['L1_L23', 'L23_L4', 'L4_L5', 'L5_L6', 'L6_WM']) { const y = -(b[k] - b.L1_L23); line([[XM - HW, y], [XM + HW, y]], lm); }
+    for (const [k, pts] of Object.entries(J.human.curves)) if (k !== 'top of tissue' && pts.length) line(pts.map(([u, d]) => [XH + u, -d]), k === 'L2|L3' ? lmD : lm);
+    // labels: to the right of each column (the mouse's in the gap between them); thickness as measured (human: whole-sample medians)
+    cmp.labels = [];
+    const lab = (html, x, y, cls = '') => { const el = document.createElement('div'); el.className = 'lab ' + cls; el.style.opacity = 0; el.innerHTML = html; $('labels').appendChild(el); cmp.labels.push({ el, p: new THREE.Vector3(x, y, 0) }); };
+    const mz = (a, c) => -((a + c) / 2 - b.L1_L23);
+    lab('L1<small>cropped</small>', XM + HW, -(-55), 'cr'); lab(`L2/3<small>${Math.round(b.L23_L4 - b.L1_L23)} µm</small>`, XM + HW, mz(b.L1_L23, b.L23_L4), 'cr');
+    lab(`L4<small>${Math.round(b.L4_L5 - b.L23_L4)} µm</small>`, XM + HW, mz(b.L23_L4, b.L4_L5), 'cr'); lab(`L5<small>${Math.round(b.L5_L6 - b.L4_L5)} µm</small>`, XM + HW, mz(b.L4_L5, b.L5_L6), 'cr');
+    lab(`L6<small>${Math.round(b.L6_WM - b.L5_L6)} µm</small>`, XM + HW, mz(b.L5_L6, b.L6_WM), 'cr'); lab('WM<small>white matter</small>', XM + HW, -(b.L6_WM - b.L1_L23) - 70, 'cr');
+    const hd = J.human.column.depths_um, hz = (a, c) => -((hd[a] ?? 0) + hd[c]) / 2;
+    lab('L1<small>cropped</small>', XH + HW, 55, 'cr'); lab(`L2<small>${t.L2.median} µm</small>`, XH + HW, hz('L1|L2', 'L2|L3'), 'cr'); lab(`L3<small>${t.L3.median} µm</small>`, XH + HW, hz('L2|L3', 'L3|L4'), 'cr');
+    lab(`L4<small>${t.L4.median} µm</small>`, XH + HW, hz('L3|L4', 'L4|L5'), 'cr'); lab(`L5<small>${t.L5.median} µm</small>`, XH + HW, hz('L4|L5', 'L5|L6'), 'cr');
+    lab(`L6<small>${t.L6.median} µm</small>`, XH + HW, hz('L5|L6', 'L6|WM'), 'cr'); lab('WM<small>white matter</small>', XH + HW, -hd['L6|WM'] - 70, 'cr');
+    lab(`<span class="ttl">Mouse</span><small>visual cortex · MICrONS</small>`, XM, 170, 'colT'); lab(`<span class="ttl">Human</span><small>temporal cortex · H01</small>`, XH, 170, 'colT');
+  })();
+  return cmpReady;
+}
+
 /* ---------- loop ---------- */
 function resize() {
   for (const s of Object.values(S)) {
@@ -708,6 +810,12 @@ function frame() {
       L.el.style.opacity = block.showLabels && tmp.z < 1 ? 1 : 0;
     }
   } else if (block.labels) for (const L of block.labels) L.el.style.opacity = 0;
+  if (cmp.mat) {
+    cmp.mat.uniforms.k.value = (S.cmp.el.clientHeight * S.cmp.r.getPixelRatio()) / (2 * TAN);
+    for (const L of cmp.labels) { tmp.copy(L.p).project(S.cmp.camera);
+      L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.cmp.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.cmp.el.clientHeight}px`;
+      L.el.style.opacity = active === 'cmp' && cmp.showLabels && !anim ? 1 : 0; }
+  }
   for (const syn of Object.values(syns)) if (syn.labels) for (const L of syn.labels) {
     tmp.copy(L.p).applyMatrix4(block.group.matrixWorld).project(S.block.camera);
     L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
@@ -742,9 +850,11 @@ function frame() {
 async function main() {
   makeScene('brain', $('stageBrain'), 0.05, 5000);
   makeScene('block', $('stageBlock'), 1, 1e6);
+  makeScene('cmp', $('stageCmp'), 10, 1e5);
   resize(); addEventListener('resize', resize);
   S.brain.controls.minDistance = distFor(1.5, S.brain.camera); S.brain.controls.maxDistance = 900;
   S.block.controls.minDistance = 0.005; S.block.controls.maxDistance = 40000;
+  S.cmp.controls.minDistance = 50; S.cmp.controls.maxDistance = 20000;
   M = await (await fetch(D + 'm1.json')).json();
   [N, Y, R, Yi, Ri] = await Promise.all(['m2.json', 'm3.json', 'm4.json', 'm6.json', 'm6r.json'].map((f) => fetch(D + f).then((r) => r.json())));
   Object.assign(SYD, { exc: Y, inh: Yi }); Object.assign(RD, { nmda: R, gaba: Ri });

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Human zoom · Neuron Lab</title>
-  <meta name="description" content="Zoom from a whole human brain (BigBrain, 20 µm sections) into a cubic millimetre of human temporal cortex (H01 electron microscopy), down to one neuron, an excitatory and an inhibitory synapse at 4 nm and their receptor molecules: every image is measured data, with each change of specimen stated." />
+  <meta name="description" content="Zoom from a whole human brain (BigBrain, 20 µm sections) into a cubic millimetre of human temporal cortex (H01 electron microscopy), down to one neuron, an excitatory and an inhibitory synapse at 4 nm and their receptor molecules, then a mouse cortex beside it at the same scale: every image is measured data, with each change of specimen stated." />
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/brand/icon-180.png" type="image/png" sizes="180x180" />
   <link rel="apple-touch-icon" href="/brand/icon-180.png" />
@@ -23,6 +23,7 @@
 <body class="story booting">
   <div id="stageBrain" class="stage on"></div>
   <div id="stageBlock" class="stage"></div>
+  <div id="stageCmp" class="stage"></div>
   <div id="labels"><div id="pick"></div></div>
   <div id="shade"></div>
 
@@ -60,10 +61,11 @@
       <li><b>BigBrain</b> (whole brain, surfaces, sections). Amunts K, Lepage C, Borgeat L, et al. BigBrain: an ultrahigh-resolution 3D human brain model. <i>Science</i> 340:1472–1475 (2013). <a href="https://doi.org/10.1126/science.1235381" target="_blank" rel="noopener">doi:10.1126/science.1235381</a>. Release 2015 from <a href="https://bigbrain.loris.ca" target="_blank" rel="noopener">bigbrain.loris.ca</a>; 8-bit volume served by the Human Brain Project. Licence CC BY-NC-SA 4.0.</li>
       <li><b>DKT atlas labels on BigBrain</b> (the orange middle temporal gyrus), distributed with the BigBrain 2015 release (DKT40 labels on the pial surfaces). Same licence.</li>
       <li><b>H01</b> (cells, layers, vessels, the neuron, synapses, electron micrographs, segmentations). Shapson-Coe A, Januszewski M, Berger DR, et al. A petavoxel fragment of human cerebral cortex reconstructed at nanoscale resolution. <i>Science</i> 384:eadk4858 (2024). <a href="https://doi.org/10.1126/science.adk4858" target="_blank" rel="noopener">doi:10.1126/science.adk4858</a>. Release 2021-06-01, <a href="https://h01-release.storage.googleapis.com/landing.html" target="_blank" rel="noopener">h01-release</a>. Licence CC BY 4.0.</li>
+      <li><b>MICrONS</b> (mouse visual cortex: cell nuclei, cell types, the mouse neuron). MICrONS Consortium. Functional connectomics spanning multiple areas of mouse visual cortex. <i>Nature</i> 640:435–447 (2025). <a href="https://doi.org/10.1038/s41586-025-08790-w" target="_blank" rel="noopener">doi:10.1038/s41586-025-08790-w</a>. Tables nucleus_detection_v0 and nucleus_neuron_svm (static files on BossDB open data), aibs_metamodel_celltypes_v661 (static copy of materialization 1412), segmentation v1300; via <a href="https://www.microns-explorer.org/cortical-mm3" target="_blank" rel="noopener">microns-explorer.org</a>.</li>
       <li><b>Glutamate receptor, PDB 9OOR</b>. Kang H, Steigerwald R, Ullman EZ, et al. Mechanism of conductance control and neurosteroid binding in NMDA receptors. <i>Nature</i> (2025). <a href="https://doi.org/10.1038/s41586-025-09695-4" target="_blank" rel="noopener">doi:10.1038/s41586-025-09695-4</a>. Entry at <a href="https://www.rcsb.org/structure/9OOR" target="_blank" rel="noopener">RCSB PDB</a> (Berman HM et al., <i>Nucleic Acids Res</i> 28:235, 2000). PDB data: CC0 1.0.</li>
       <li><b>GABA-A receptor, PDB 6X3Z</b>. Kim JJ, Gharpure A, Teng J, et al. Shared structural mechanisms of general anaesthetics and benzodiazepines. <i>Nature</i> 585:303–308 (2020). <a href="https://doi.org/10.1038/s41586-020-2654-5" target="_blank" rel="noopener">doi:10.1038/s41586-020-2654-5</a>. Entry at <a href="https://www.rcsb.org/structure/6X3Z" target="_blank" rel="noopener">RCSB PDB</a>. PDB data: CC0 1.0.</li>
     </ol>
-    <p class="note">What we did to the data, and how we checked it, is stated in each step's <b>How we know</b> and in the project README. Every jump between specimens is marked with its own screen; the two views that are not measurements are labelled <b class="warn">Model</b>.</p>
+    <p class="note">What we did to the data, and how we checked it, is stated in each step's <b>How we know</b> and in the project README. Every jump between specimens, including from human to mouse, is marked with its own screen; the two views that are not measurements are labelled <b class="warn">Model</b>.</p>
   </aside>
 
   <div id="loading">Loading measured data…</div>
