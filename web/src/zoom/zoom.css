@@ -12,6 +12,8 @@ body { background: #111214; }
 #caption dt { color: var(--dim); white-space: nowrap; }
 #caption dd { margin: 0; color: #c3c6cb; }
 #caption dd b.m { color: #7fd18b; font-weight: 600; } #caption dd b.d { color: var(--warn); font-weight: 600; }
+#zctl { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 12px; color: var(--dim); }
+#zctl input { flex: 1; accent-color: var(--accent); } #zVal { min-width: 86px; text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
 #caption .nav { display: flex; gap: 8px; justify-content: flex-end; }
 #caption button { font: inherit; font-size: 12.5px; padding: 6px 16px; border-radius: 5px; border: 1px solid #45474d; background: #2c2d31; color: var(--fg); cursor: pointer; }
 #caption button.p { background: var(--accent); border-color: var(--accent); color: #fff; }

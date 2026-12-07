@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Human zoom · Neuron Lab</title>
-  <meta name="description" content="Zoom from a whole human brain (BigBrain, 20 µm sections) into a cubic millimetre of human temporal cortex (H01 electron microscopy): every image is measured data, with each change of specimen stated." />
+  <meta name="description" content="Zoom from a whole human brain (BigBrain, 20 µm sections) into a cubic millimetre of human temporal cortex (H01 electron microscopy), down to one neuron and one synapse at 4 nm: every image is measured data, with each change of specimen stated." />
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/brand/icon-180.png" type="image/png" sizes="180x180" />
   <link rel="apple-touch-icon" href="/brand/icon-180.png" />
@@ -12,7 +12,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Neuron Lab" />
   <meta property="og:title" content="Human zoom · Neuron Lab" />
-  <meta property="og:description" content="From a whole human brain to its cell bodies and blood vessels, in measured data: BigBrain and H01." />
+  <meta property="og:description" content="From a whole human brain down to one synapse at 4 nm, in measured data: BigBrain and H01." />
   <meta property="og:url" content="https://neuronlab.web.app/zoom" />
   <meta property="og:image" content="https://neuronlab.web.app/img/zoom.jpg" />
   <meta property="og:image:alt" content="Human zoom: whole brain, a 20 µm section, cortical layers and capillaries, in measured data (BigBrain and H01)" />
@@ -35,6 +35,7 @@
     <div class="step"><span id="stepNo">1</span> / <span id="stepAll">8</span></div>
     <h1 id="capTitle">Loading…</h1>
     <p id="capBody"></p>
+    <div id="zctl" class="hidden"><label for="zSlider">Section</label><input type="range" id="zSlider" min="-4" max="4" step="1" value="0" /><span id="zVal">0</span></div>
     <details id="capMore" open><summary>Data, method and licence</summary><dl id="capData"></dl></details>
     <div class="nav">
       <button id="back" disabled>Back</button>

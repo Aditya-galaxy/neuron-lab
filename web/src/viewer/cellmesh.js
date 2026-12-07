@@ -8,8 +8,8 @@ const loader = () => { if (!draco) { draco = new DRACOLoader(); draco.setDecoder
 const decode = (bytes) => new Promise((res, rej) => loader().decodeDracoFile(bytes.slice().buffer, res, undefined, undefined, undefined, rej));
 
 /** Fetch and decode lod `l` of segment manifest `man`. Returns nm positions (x, y, z) and triangle indices. */
-export async function loadCellMesh(M, man, l, progress = () => {}) {
-  const frags = await M.fragments(man, l, (k, n) => progress(`Fetching mesh fragments ${k}/${n}`));
+export async function loadCellMesh(M, man, l, progress = () => {}, box = null) {
+  const frags = await M.fragments(man, l, (k, n) => progress(`Fetching mesh fragments ${k}/${n}`), box);
   let nv = 0, nt = 0, k = 0;
   loader().setWorkerLimit(Math.min(8, navigator.hardwareConcurrency || 4));
   const parts = await Promise.all(frags.map(async (f) => { // decoded in parallel by DRACOLoader's worker pool

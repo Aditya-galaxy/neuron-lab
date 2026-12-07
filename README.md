@@ -237,6 +237,20 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
 - Caveat shown on the page: 102 of the 304 outputs are classified inhibitory, though a pyramidal cell's outputs should
   all be excitatory, a sign of the classifier's error rate.
 
+### Level 4: one synapse at 4 nm (milestone 3)
+- Synapse: input 1656 of the neuron (annotation 35797205, machine-classified excitatory), on a spine 82 µm from the
+  cell body. Picked by eye as the clearest of 12 randomly drawn excitatory inputs whose pre and post points lie in one
+  section (40–120 µm from the soma).
+- `scripts/build_zoom_m3.py` writes 9 sections (z 639–647) of `4nm_raw` at full resolution, 640 × 640 px (2.56 µm),
+  re-encoded JPEG q92 (mean error 2.2 grey levels; no smoothing or contrast change), and an 8 nm label mask: the neuron
+  from `proofread_104`, the presynaptic segment 5032703168 from `c3`. The page draws the mask as outlines in a shader and
+  places the section at its measured position in the block; the step before shows the neuron's finest mesh (level 0),
+  only the fragments within 6 µm of the synapse.
+- Checks (`scripts/verify_zoom_m3.py`): the EM read again from the raw shards with an own reader and JPEG decode is
+  identical to CloudVolume (all 3,686,400 px); both masks match an own compressed_segmentation decoder and CloudVolume
+  pixel for pixel; the neuron's level-1 mesh cuts these sections a median 16 nm from the mask edge (90th pct 25 nm); the
+  annotation's pre point lies in the presynaptic segment and its post point in the neuron.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the

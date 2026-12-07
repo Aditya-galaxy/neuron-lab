@@ -301,10 +301,15 @@ export async function openMeshes(segUrl, dir, onBytes = () => {}) {
     return { id: String(id), name: L.name, chunk, origin, scales, voff, lods };
   }
   /** Draco bytes of every non-empty fragment of one lod, with the function mapping its quantized vertices to nm. */
-  async function fragments(man, l, progress = () => {}) {
+  async function fragments(man, l, progress = () => {}, box = null) { // box: [[x0, y0, z0], [x1, y1, z1]] nm, keep only fragments that overlap it
     const lod = man.lods[l], out = [], todo = []; let off = lod.at;
-    lod.sizes.forEach((sz, k) => { if (sz) todo.push([k, off, sz]); off += sz; });
-    let i = 0, done = 0; const q = 2 ** bits - 1, step = man.chunk.map((c) => c * 2 ** l);
+    const q = 2 ** bits - 1, step = man.chunk.map((c) => c * 2 ** l);
+    const near = (k) => { if (!box) return true; const b0 = [0, 1, 2].map((d) => man.origin[d] + man.voff[3 * l + d] + step[d] * lod.pos[k][d]);
+      const tr = (m) => [0, 1, 2].map((r) => T[4 * r] * m[0] + T[4 * r + 1] * m[1] + T[4 * r + 2] * m[2] + T[4 * r + 3]);
+      const p0 = tr(b0), p1 = tr(b0.map((v, d) => v + step[d]));
+      return [0, 1, 2].every((d) => Math.max(p0[d], p1[d]) >= box[0][d] && Math.min(p0[d], p1[d]) <= box[1][d]); };
+    lod.sizes.forEach((sz, k) => { if (sz && near(k)) todo.push([k, off, sz]); off += sz; });
+    let i = 0, done = 0;
     const work = async () => { while (i < todo.length) { const [k, a, sz] = todo[i++]; const bytes = await get(F, man.name, [a, a + sz], onBytes); progress(++done, todo.length);
       const base = [0, 1, 2].map((d) => man.origin[d] + man.voff[3 * l + d] + step[d] * lod.pos[k][d]), sc = step.map((v) => v / q);
       out.push({ bytes, toNm: (x, y, z) => { const m = [base[0] + sc[0] * x, base[1] + sc[1] * y, base[2] + sc[2] * z]; return [0, 1, 2].map((r) => T[4 * r] * m[0] + T[4 * r + 1] * m[1] + T[4 * r + 2] * m[2] + T[4 * r + 3]); } }); } };
