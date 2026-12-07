@@ -18,10 +18,11 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from build_zoom_m2 import H, Shards, ungz, fetch, morton, CELL, OUT, CACHE  # noqa: E402
 
-J = json.loads((OUT / 'm3.json').read_text()); E = J['em']
+TAG = sys.argv[1] if len(sys.argv) > 1 else 'm3'
+J = json.loads((OUT / f'{TAG}.json').read_text()); E = J['em']
 NZ = len(E['slices']) // 2; z0 = E['z0']; lo4 = np.array(E['lo_px4']); S4 = E['size_px'][0]
 lo8 = lo4 // 2; S8 = S4 // 2
-MASK = np.frombuffer((OUT / 'm3' / 'mask.bin').read_bytes(), np.uint8).reshape(2 * NZ + 1, S8, S8)  # z, y, x
+MASK = np.frombuffer((OUT / TAG / 'mask.bin').read_bytes(), np.uint8).reshape(2 * NZ + 1, S8, S8)  # z, y, x
 
 
 def info(layer):
@@ -75,17 +76,17 @@ def cseg_chunk(b, ch, bs=(16, 16, 4)):
 
 def main():
     em = read_box('4nm_raw', [lo4[0], lo4[1], z0 - NZ], np.array([S4, S4, 2 * NZ + 1]), jpeg_chunk)
-    cv = np.load(CACHE / 'm3_em.npy')
+    cv = np.load(CACHE / f'{TAG}_em.npy')
     d = np.abs(em.astype(int) - cv.astype(int))
     print(f'(a) EM, {em.size:,} px: own shard+JPEG read vs CloudVolume: identical {np.mean(d == 0) * 100:.2f}%, max diff {d.max()}')
-    web = np.stack([np.asarray(Image.open(OUT / 'm3' / f'em_{k}.jpg')) for k in E['slices']], 2).transpose(1, 0, 2)
+    web = np.stack([np.asarray(Image.open(OUT / TAG / f'em_{k}.jpg')) for k in E['slices']], 2).transpose(1, 0, 2)
     e = np.abs(web.astype(int) - em.astype(int))
     print(f'    shipped JPEG q{E["jpeg_quality"]} vs own read: mean abs diff {e.mean():.2f} grey levels (of 255), 99th pct {np.percentile(e, 99):.0f}')
 
     for name, bit, sid in (('proofread_104', 1, CELL), ('c3', 2, int(J['pre_segment']))):
         seg = read_box(name, [lo8[0], lo8[1], z0 - NZ], np.array([S8, S8, 2 * NZ + 1]), cseg_chunk)
         mine = (seg == sid).transpose(2, 1, 0); shipped = (MASK & bit) > 0
-        cv = (np.load(CACHE / ('m3_pr.npy' if bit == 1 else 'm3_c3.npy')) == sid).transpose(2, 1, 0)
+        cv = (np.load(CACHE / (f'{TAG}_pr.npy' if bit == 1 else f'{TAG}_c3.npy')) == sid).transpose(2, 1, 0)
         print(f'(b) {name} == {sid}: own decoder vs shipped mask: {int((mine != shipped).sum())} of {mine.size:,} px differ '
               f'({int(mine.sum()):,} px in the cell); CloudVolume vs shipped: {int((cv != shipped).sum())} differ')
 

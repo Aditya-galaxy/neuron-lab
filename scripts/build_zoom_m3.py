@@ -18,14 +18,19 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from build_zoom_m2 import H, Shards, ungz, fetch, decode_by_id, CELL, VOX, CSV, OUT, CACHE  # noqa: E402
 
-K = 1656            # input index (post rows of the CSV, in file order)
 HALF = 320          # 4 nm px each side -> 640 px = 2.56 um
 NZ = 4              # slices each side
-D = OUT / 'm3'; D.mkdir(exist_ok=True)
+# the synapses shipped: input index (post rows of the CSV, in file order) -> output name
+#   m3  input 1656, excitatory, on a spine (milestone 3; see above)
+#   m6  input 1702, inhibitory, on the cell body (milestone 6): picked by eye from the 17 inhibitory inputs within 14 um of
+#       the soma centre that lie within one section, as the clearest presynaptic ending (a flat bouton full of vesicles,
+#       with a mitochondrion, against the soma)
+PICKS = {'m3': 1656, 'm6': 1702}
 CV = dict(use_https=True, progress=False, parallel=1)
 
 
-def main():
+def main(tag='m3'):
+    K = PICKS[tag]; D = OUT / tag; D.mkdir(exist_ok=True)
     from cloudvolume import CloudVolume
     rows = [r for r in csv.reader(open(CSV)) if r[0] == str(CELL) and r[1] == 'post']
     P = np.array([[float(x) for x in r[5:11]] for r in rows])[K]          # 8, 8, 33 nm units
@@ -45,7 +50,7 @@ def main():
     for name in ('proofread_104', 'c3'):
         v = CloudVolume(H.replace('https://storage.googleapis.com/', 'gs://') + name, mip=0, fill_missing=True, **CV)  # proofread_104 stores only chunks near its cells
         seg[name] = np.asarray(v[lo8[0]:lo8[0] + HALF, lo8[1]:lo8[1] + HALF, z0 - NZ:z0 + NZ + 1])[..., 0]
-    np.save(CACHE / 'm3_em.npy', em); np.save(CACHE / 'm3_pr.npy', seg['proofread_104']); np.save(CACHE / 'm3_c3.npy', seg['c3'])
+    np.save(CACHE / f'{tag}_em.npy', em); np.save(CACHE / f'{tag}_pr.npy', seg['proofread_104']); np.save(CACHE / f'{tag}_c3.npy', seg['c3'])
     post = seg['proofread_104'] == CELL; pre = seg['c3'] == pre_id
     mask = (post.astype(np.uint8) | (pre.astype(np.uint8) << 1)).transpose(2, 1, 0)  # z, y, x
     (D / 'mask.bin').write_bytes(mask.tobytes())
@@ -70,10 +75,10 @@ def main():
                   px_post=[int(post[..., i].sum()) for i in range(2 * NZ + 1)], px_pre=[int(pre[..., i].sum()) for i in range(2 * NZ + 1)]),
         points_inside=dict(pre_in_pre=frac(pre, P[:3]), post_in_post=frac(post, P[3:])),
         sources=dict(em=H + '4nm_raw', post=H + 'proofread_104', pre=H + 'c3', synapse=H + 'c3/synapses/precomputed (by_id)'))
-    (OUT / 'm3.json').write_text(json.dumps(J, indent=1))
+    (OUT / f'{tag}.json').write_text(json.dumps(J, indent=1))
     print(json.dumps({k: J[k] for k in ('type_name', 'pre_segment', 'points_inside')}), 'jpeg err', J['em']['reencode_mean_abs_err'],
           'post px', J['mask']['px_post'], 'pre px', J['mask']['px_pre'])
 
 
 if __name__ == '__main__':
-    main()
+    main(*sys.argv[1:2])

@@ -14,9 +14,12 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_zoom_m4 import atoms, in_ranges, rot_to_z, RAW, OUT, RADII, TMD, ATD, PDB  # noqa: E402
+import build_zoom_m4 as B  # noqa: E402
+from build_zoom_m4 import in_ranges, rot_to_z, RAW, OUT, RADII  # noqa: E402
+TAG = sys.argv[1] if len(sys.argv) > 1 else 'm4'
+B.TAG = TAG; B.PDB = PDB = B.CONF[TAG]['pdb']; TMD, ATD = B.CONF[TAG]['tmd'], B.CONF[TAG]['atd']; CH = B.CONF[TAG]['chains']
 
-J = json.loads((OUT / 'm4.json').read_text()); b = (OUT / 'm4.bin').read_bytes()
+J = json.loads((OUT / f'{TAG}.json').read_text()); b = (OUT / f'{TAG}.bin').read_bytes()
 nv, nt = J['surface']['vertices'], J['surface']['triangles']
 V = np.frombuffer(b, np.float32, nv * 3).reshape(-1, 3); F = np.frombuffer(b, np.uint32, nt * 3, nv * 12).reshape(-1, 3)
 
@@ -25,6 +28,7 @@ def gemmi_atoms():  # gemmi: an independent, widely used mmCIF reader
     import gemmi
     st = gemmi.read_structure(str(RAW / f'{PDB}.cif.gz')); out = []
     for ch in st[0]:
+        if CH is not None and ch.name not in CH: continue
         for r in ch:
             if r.het_flag != 'A': continue
             for at in r:
@@ -45,7 +49,7 @@ def winding(V, F, Q, chunk=64):
 
 
 def main():
-    A = atoms(); prot = A['group'] == 'ATOM'
+    A = B.atoms(); prot = B.protein(A)
     a = gemmi_atoms(); m = A['xyz'][prot]
     same = len(a) == len(m) and np.allclose(a, m, atol=0.0005)
     print(f'(a) protein heavy atoms: own mmCIF parse {len(m):,}, gemmi {len(a):,}; coordinates identical: {same}')
@@ -62,7 +66,7 @@ def main():
     w = winding(V.astype(np.float64), F, X[::4])
     print(f'    atom centres inside the shipped (simplified) surface (winding number > 0.5; every 4th atom): {np.mean(w > 0.5) * 100:.2f}% of {len(w):,}; '
           f'winding number range {w.min():.3f}-{w.max():.3f}')
-    print('(d) RCSB metadata:', J['meta']['method'], J['meta']['resolution_A'], 'A;', {c: (v['organism'][0], v['host'][0]) for c, v in J['subunits'].items()})
+    print('(d) RCSB metadata:', J['meta']['method'], J['meta']['resolution_A'], 'A;', {c: (v['organism'][:1], v['host'][:1]) for c, v in J['subunits'].items()}, 'left out:', J.get('excluded_chains'))
 
 
 if __name__ == '__main__':

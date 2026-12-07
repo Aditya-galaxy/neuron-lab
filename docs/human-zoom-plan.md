@@ -52,7 +52,7 @@ shows it beside the cleft at the same scale. An optional "in place" view would b
 
 ## Milestones
 
-**Status 2026-12-07: milestone 5 shipped** (polish: `/zoom` rebuilt as an Apple-style scroll story with How we know and Sources panels, plus a homepage hero made from zoom frames). Milestone 4 shipped earlier that day (receptor PDB 9OOR, human NMDA, beside the synapse, close-up, and a labelled Model view; milestones 2 and 3, the neuron with its synapses and one synapse at 4 nm, shipped the same day; checks in the README). Molecule decision: no full-length human AMPA receptor exists in the PDB, so a human NMDA receptor (also at excitatory spine synapses) replaced it. Milestone 1 shipped 2026-12-06 (https://neuronlab.web.app/zoom). Decisions made on the way:
+**Status 2026-12-07: milestone 6 shipped** (an inhibitory branch: an inhibitory synapse on the cell body at 4 nm, then a human GABA-A receptor, PDB 6X3Z, with its own card and Model view). Milestone 5 shipped earlier that day (polish: `/zoom` rebuilt as an Apple-style scroll story with How we know and Sources panels, plus a homepage hero made from zoom frames). Milestone 4 shipped earlier that day (receptor PDB 9OOR, human NMDA, beside the synapse, close-up, and a labelled Model view; milestones 2 and 3, the neuron with its synapses and one synapse at 4 nm, shipped the same day; checks in the README). Molecule decision: no full-length human AMPA receptor exists in the PDB, so a human NMDA receptor (also at excitatory spine synapses) replaced it. Milestone 1 shipped 2026-12-06 (https://neuronlab.web.app/zoom). Decisions made on the way:
 - BigBrain licence confirmed: CC BY-NC-SA 4.0 (License.txt in the release). Derived files carry the same licence;
   the non-commercial clause matters if the site is ever sold.
 - The H01 paper does not state which hemisphere, so the atlas region is marked on both.
@@ -69,6 +69,7 @@ shows it beside the cleft at the same scale. An optional "in place" view would b
 3. **Into the EM**: level 4 synapse crop with pre/post labels; a guided pick of one clear synapse (vesicles visible).
 4. **Molecule**: offline mmCIF → mesh script; level 5 with specimen jump 2 and the optional labelled Model view.
 5. **Polish**: captions, citations, mobile layout, performance budget, homepage card and figure, README.
+6. **Inhibitory branch** (added after the plan): an inhibitory synapse on the soma at 4 nm and a GABA-A receptor, answering the open question below about pairing a GABA-A receptor with the inhibitory synapses.
 
 ## Open questions
 

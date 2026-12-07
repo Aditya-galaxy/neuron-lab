@@ -1,0 +1,212 @@
+{
+ "meta": {
+  "id": "6X3Z",
+  "title": "Human GABAA receptor alpha1-beta2-gamma2 subtype in complex with GABA",
+  "method": "ELECTRON MICROSCOPY",
+  "resolution_A": 3.23,
+  "released": "2020-09-09",
+  "citation": {
+   "title": "Shared structural mechanisms of general anaesthetics and benzodiazepines.",
+   "journal": "Nature",
+   "year": 2020,
+   "doi": "10.1038/s41586-020-2654-5",
+   "authors": [
+    "Kim, J.J.",
+    "Gharpure, A.",
+    "Teng, J."
+   ]
+  }
+ },
+ "subunits": {
+  "A": {
+   "name": "Gamma-aminobutyric acid receptor subunit beta-2",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Homo sapiens"
+   ],
+   "uniprot": [
+    "P47870"
+   ]
+  },
+  "C": {
+   "name": "Gamma-aminobutyric acid receptor subunit beta-2",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Homo sapiens"
+   ],
+   "uniprot": [
+    "P47870"
+   ]
+  },
+  "B": {
+   "name": "Gamma-aminobutyric acid receptor subunit alpha-1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Homo sapiens"
+   ],
+   "uniprot": [
+    "P14867"
+   ]
+  },
+  "D": {
+   "name": "Gamma-aminobutyric acid receptor subunit alpha-1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Homo sapiens"
+   ],
+   "uniprot": [
+    "P14867"
+   ]
+  },
+  "E": {
+   "name": "Gamma-aminobutyric acid receptor subunit gamma-2",
+   "organism": [
+    "Homo sapiens",
+    "Homo sapiens"
+   ],
+   "host": [
+    "Homo sapiens",
+    "Homo sapiens"
+   ],
+   "uniprot": [
+    "P18507"
+   ]
+  },
+  "I": {
+   "name": "Kappa Fab Light Chain",
+   "organism": [
+    "Mus musculus"
+   ],
+   "host": [],
+   "uniprot": null
+  },
+  "L": {
+   "name": "Kappa Fab Light Chain",
+   "organism": [
+    "Mus musculus"
+   ],
+   "host": [],
+   "uniprot": null
+  },
+  "J": {
+   "name": "IgG2b Fab Heavy Chain",
+   "organism": [
+    "Mus musculus"
+   ],
+   "host": [],
+   "uniprot": null
+  },
+  "K": {
+   "name": "IgG2b Fab Heavy Chain",
+   "organism": [
+    "Mus musculus"
+   ],
+   "host": [],
+   "uniprot": null
+  }
+ },
+ "chains": [
+  "A",
+  "B",
+  "C",
+  "D",
+  "E"
+ ],
+ "atoms_protein": 13653,
+ "file": "m6r.bin",
+ "excluded_chains": [
+  "I",
+  "J",
+  "K",
+  "L"
+ ],
+ "synapse": "m6",
+ "arrays": {
+  "pos": [
+   0,
+   "float32",
+   [
+    45101,
+    3
+   ]
+  ],
+  "tri": [
+   541212,
+   "uint32",
+   [
+    90000,
+    3
+   ]
+  ],
+  "chain": [
+   1621212,
+   "uint8",
+   [
+    45101
+   ]
+  ]
+ },
+ "surface": {
+  "kind": "solvent-excluded",
+  "probe_A": 1.4,
+  "grid_A": 0.5,
+  "radii": "Bondi",
+  "triangles_full": 788116,
+  "triangles": 90000,
+  "vertices": 45101
+ },
+ "size_nm": {
+  "mesh": [
+   8.210000038146973,
+   8.390000343322754,
+   11.680000305175781
+  ],
+  "atoms": [
+   7.88,
+   8.02,
+   11.31
+  ]
+ },
+ "ligands": {
+  "GABA": [
+   {
+    "chain": "A",
+    "pos_nm": [
+     2.461,
+     0.687,
+     5.298
+    ]
+   },
+   {
+    "chain": "C",
+    "pos_nm": [
+     -2.375,
+     0.826,
+     5.33
+    ]
+   }
+  ]
+ },
+ "orient": "z: centre of M1-M4 helices -> centre of the extracellular domains (residue ranges in CONF); origin at the M1-M4 centre",
+ "membrane": {
+  "point_um": [
+   3018.4972,
+   1525.4278
+  ],
+  "z_um": 31.6305,
+  "normal": [
+   0.9231,
+   0.3846
+  ],
+  "gap_to_axon_nm": 68,
+  "note": "edge of the neuron mask along post -> pre in the centre section (8 nm pixels); gap = to the axon mask"
+ }
+}

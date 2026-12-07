@@ -1,0 +1,117 @@
+{
+ "cell": "4582188328",
+ "input_index": 1702,
+ "annotation_id": "161251558",
+ "type": 1,
+ "type_name": "inhibitory",
+ "pre_segment": "14131227971",
+ "post_segments": [
+  "4582188328"
+ ],
+ "pre_um": [
+  3018.584,
+  1525.464,
+  31.614
+ ],
+ "post_um": [
+  3018.488,
+  1525.424,
+  31.614
+ ],
+ "em": {
+  "res_nm": [
+   4,
+   4,
+   33
+  ],
+  "lo_px4": [
+   754314,
+   381040
+  ],
+  "size_px": [
+   640,
+   640
+  ],
+  "z0": 958,
+  "slices": [
+   -4,
+   -3,
+   -2,
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "origin_um": [
+   3017.256,
+   1524.16
+  ],
+  "size_um": [
+   2.56,
+   2.56
+  ],
+  "jpeg_quality": 92,
+  "reencode_mean_abs_err": [
+   2.3,
+   2.3,
+   2.3,
+   2.3,
+   2.32,
+   2.29,
+   2.3,
+   2.3,
+   2.3
+  ]
+ },
+ "mask": {
+  "res_nm": [
+   8,
+   8,
+   33
+  ],
+  "size_px": [
+   320,
+   320,
+   9
+  ],
+  "order": "z,y,x",
+  "bits": {
+   "1": "proofread neuron (proofread_104)",
+   "2": "presynaptic segment (c3)"
+  },
+  "px_post": [
+   55288,
+   55522,
+   54376,
+   54011,
+   53212,
+   53160,
+   53044,
+   52628,
+   52316
+  ],
+  "px_pre": [
+   11428,
+   11490,
+   11535,
+   11724,
+   11843,
+   11532,
+   11100,
+   10276,
+   9156
+  ]
+ },
+ "points_inside": {
+  "pre_in_pre": true,
+  "post_in_post": true
+ },
+ "sources": {
+  "em": "https://storage.googleapis.com/h01-release/data/20210601/4nm_raw",
+  "post": "https://storage.googleapis.com/h01-release/data/20210601/proofread_104",
+  "pre": "https://storage.googleapis.com/h01-release/data/20210601/c3",
+  "synapse": "https://storage.googleapis.com/h01-release/data/20210601/c3/synapses/precomputed (by_id)"
+ }
+}

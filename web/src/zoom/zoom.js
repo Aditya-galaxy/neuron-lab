@@ -16,7 +16,9 @@ const FOV = 35, TAN = Math.tan((FOV * Math.PI) / 360);
 const UNIT_NM = { brain: 1e6, block: 1e3 }; // one scene unit in nm
 const WHOLE_BRAIN_MM = 150; // reference width for the "× zoom" readout
 
-let M, OV, N, Y, R; // N: the neuron and its synapses (m2.json); Y: one synapse at 4 nm (m3.json); R: the receptor (m4.json)
+let M, OV, N, Y, R, Yi, Ri; // N: the neuron and its synapses (m2.json); Y / Yi: the excitatory (m3) and inhibitory (m6) synapse at 4 nm; R / Ri: their receptors (m4, m6r)
+const SYD = {}, RD = {}; // by key: exc / inh synapses, nmda / gaba receptors
+const curSy = () => STEPS[step]?.sy || 'exc';
 const S = {}; // per-scene: renderer, scene, camera, controls, el
 let active = 'brain', step = -1, anim = null;
 
@@ -198,7 +200,7 @@ const H01_DATA = [
 ];
 
 const Y_SEC = 33;
-const Y_DIST = () => { const s = N.soma.centroid_um, p = Y.post_um; return Math.round(Math.hypot(p[0] - s[0], p[1] - s[1], p[2] - s[2])); };
+const Y_DIST = (y = Y) => { const s = N.soma.centroid_um, p = y.post_um; return Math.round(Math.hypot(p[0] - s[0], p[1] - s[1], p[2] - s[2])); };
 let STEPS = [];
 function defineSteps() {
   const B = M.brain, sec = M.section, C = M.cells;
@@ -280,6 +282,32 @@ function defineSteps() {
       body: `<b style="color:var(--warn)">Model, not a measurement.</b> The same receptor drawn in the spine's membrane at this synapse, facing the axon, to show the sizes together: the receptor is ${R.size_nm.mesh[2].toFixed(0)} nm tall, and the two cells' outlines are ${R.membrane.gap_to_axon_nm} nm apart here (machine segmentation, 8 nm pixels). The electron microscope cannot see single receptors, so where along the membrane it sits, and how many there are, is not known from these data.`,
       data: [['Membrane', 'Where the neuron\'s outline crosses the line from the annotation\'s post point to its pre point, in the centre section (8 nm pixels)'], ['Placement', '<b class="d">Chosen by us</b>: channel centre on that membrane point, pointing at the axon; its turn about that axis is arbitrary'], ['Molecule', `PDB ${R.meta.id}, purified human protein (not from this tissue)`], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
       view: () => { const p = recPose(3); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.01))).add(new THREE.Vector3(0, 0, 0)), dir: new THREE.Vector3(0, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 0.1 }; } },
+    // ---- milestone 6: the inhibitory branch (same neuron; a synapse on its cell body, then a GABA-A receptor) ----
+    { scene: 'block', sy: 'inh', title: 'An inhibitory synapse, on the cell body', cells: 0, vessels: 0, neuron: 1, syn: 0, meshOp: 0.5, em: 1, detail: 1,
+      body: `Back in the tissue, the other kind of synapse. Near the cell body almost every input to this neuron is inhibitory; this one sits on the cell body itself, ${Y_DIST(Yi)} µm from its centre (the cell body is ${N.soma.diameter_um} µm across). Again a real electron micrograph, 2.56 µm across, at its measured position; the green line is where this neuron crosses it.`,
+      data: () => [['Image', 'H01 electron microscopy at its <b class="m">full resolution, 4 nm pixels</b>, one 33 nm section per slider step'], ['Neuron', Yi.detailTris ? `The dataset's finest surface mesh (level 0), <b class="d">only the part within ${DET} µm of the synapse</b> (${fmtN(Yi.detailTris)} triangles), <b class="d">drawn see-through</b>` : 'The dataset\'s level-2 surface mesh while the finest level loads, <b class="d">drawn see-through</b>'], ['Choice', `Picked by eye as the clearest of the 17 inhibitory inputs within 14 µm of the cell body's centre that lie within one section (input ${Yi.input_index} of the authors' list)`], ['Type', `<b class="d">Machine-classified</b> ${Yi.type_name} by the H01 team`], LIC_H01],
+      view: () => ({ target: nPos(Yi.mid), dir: new THREE.Vector3(0.55, -0.45, 1), up: new THREE.Vector3(0, 1, 0), field: 9 }) },
+    { scene: 'block', sy: 'inh', title: 'An inhibitory synapse at 4 nanometres', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 2,
+      body: 'The green outline is this neuron\'s cell body. The magenta outline is the axon ending that contacts it, lying flat against the cell body and filled with vesicles. If the machine classification is right, those vesicles hold GABA, which quiets the neuron by opening chloride channels in its membrane.',
+      data: [['Image', `4 nm pixels, ${Yi.em.size_px[0]}×${Yi.em.size_px[1]} px, 9 sections 33 nm apart; JPEG quality ${Yi.em.jpeg_quality} (mean error 2.3 grey levels of 255). <b class="m">No smoothing or contrast change</b>`], ['Outlines', `Green: the proofread neuron in H01's proofread segmentation. Magenta: segment ${Yi.pre_segment} of the automatic segmentation (c3), the presynaptic cell named by the synapse annotation. Both are <b class="d">machine segmentation</b>, drawn at their 8 nm pixels`], ['Labels', 'Vesicles are named by us from the image; they are not annotated in the dataset. GABA is what inhibitory synapses release in the cortex; it is not seen in the image'], ['Checked', 'Same checks as the first synapse: the image matches our own read of the raw files pixel for pixel; both outlines match our own decode of the segmentation pixel for pixel; the neuron\'s surface mesh crosses these sections a median 16 nm from the green outline; the annotation\'s pre and post points lie inside the magenta and green cells'], ['Type', `<b class="d">Machine-classified</b> ${Yi.type_name} by the H01 team`], LIC_H01],
+      view: () => ({ target: nPos(Yi.ctr), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: 2.4 }) },
+    { card: { h: 'Again, from tissue to a purified molecule', at: 'Before: H01 tissue', bt: `After: PDB ${Ri.meta.id}`, next: 'Continue to the molecule', keep: true,
+        a: 'The inhibitory synapse above, imaged where it sits in this person\'s cortex. At 4 nm pixels single protein molecules are not visible.',
+        b: `A human GABA-A receptor of the α1β2γ2 kind, the most common at inhibitory synapses in the brain, with GABA bound. Its genes were expressed in cultured human cells, the protein purified, frozen and imaged by cryo-electron microscopy (${Ri.meta.resolution_A} Å; ${Ri.meta.citation.authors[0].split(',')[0]} et al., ${Ri.meta.citation.journal} ${Ri.meta.citation.year}).`,
+        why: 'This molecule was not imaged in this tissue, nor in this person. It is shown beside the synapse at the same scale. The one view that places it in the membrane is labelled Model.' },
+      title: 'Specimen jump', body: 'From here on the data come from a purified protein, not from the tissue.', data: [] },
+    { scene: 'block', sy: 'inh', rc: 'gaba', title: 'A GABA-A receptor at true size', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 3, rec: 1,
+      body: `The small shape beside the synapse is one GABA-A receptor at its true size: ${Ri.size_nm.mesh[2].toFixed(0)} nm tall, against ${R.size_nm.mesh[2].toFixed(0)} nm for the glutamate receptor at the excitatory synapse. Here the outlines of the cell body and the axon ending are ${Ri.membrane.gap_to_axon_nm} nm apart. It floats above the section for scale only: it was not imaged in this tissue.`,
+      data: [['Molecule', `PDB <a href="https://www.rcsb.org/structure/${Ri.meta.id}" target="_blank" rel="noopener">${Ri.meta.id}</a>: ${Ri.meta.title}`], ['Placement', '<b class="d">Placed by us</b> beside the synapse, upright as it would stand in the membrane, 50 nm off the section; same scale as the image'], ['Image', 'The same 4 nm section, without the outlines'], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
+      view: () => { const t = recPose(1, 'gaba').p.clone().lerp(recPose(3, 'gaba').p, 0.2); return { target: blockOf(t), dir: new THREE.Vector3(0.35, -0.3, 1), up: new THREE.Vector3(0, 1, 0), field: 0.2 }; } },
+    { scene: 'block', sy: 'inh', rc: 'gaba', title: 'The GABA-A receptor up close', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 0, rec: 2,
+      body: 'Five protein chains ring a central pore: two α1 (blue), two β2 (gold) and one γ2 (lilac). GABA binds at the two places where a β2 chain meets an α1 chain (markers drawn through the surface). When it binds, the pore opens and lets chloride ions into the cell.',
+      data: () => [['Structure', `Cryo-electron microscopy, ${Ri.meta.resolution_A} Å, released ${Ri.meta.released}; ${Ri.meta.citation.authors[0].split(',')[0]} et al., <a href="https://doi.org/${Ri.meta.citation.doi}" target="_blank" rel="noopener">${Ri.meta.citation.journal} ${Ri.meta.citation.year}</a>`], ['Source', `All five chains <b class="m">Homo sapiens</b> (α1 UniProt ${Ri.subunits.B.uniprot}, β2 ${Ri.subunits.A.uniprot}, γ2 ${Ri.subunits.E.uniprot}), made in cultured human cells; the long loop inside the cell is not in the model`], ['Left out', `An antibody fragment from mouse (chains ${Ri.excluded_chains.join(', ')}), bound to help the imaging; sugars and water`], ['Surface', `<b class="d">Solvent-excluded surface</b> computed by us from the ${fmtN(Ri.atoms_protein)} protein atoms (probe 1.4 Å), <b class="d">simplified for display</b> from ${fmtN(Ri.surface.triangles_full)} to ${fmtN(Ri.surface.triangles)} triangles`], ['Checked', `Atoms identical to an independent mmCIF reader (gemmi); the surface lies a median 0.03 nm outside the atoms and encloses every atom centre; height ${Ri.size_nm.mesh[2].toFixed(1)} nm vs ${Ri.size_nm.atoms[2].toFixed(1)} nm between the outermost atom centres`], ['Labels', 'GABA positions are from the model; the membrane span is <b class="d">approximate</b> (centre of the transmembrane helices)'], ['Licence', 'PDB data: CC0']],
+      view: () => { const p = recPose(2, 'gaba'), up = blockOf(p.n), side = new THREE.Vector3(0, 0, 1).cross(up), h = Ri.size_nm.mesh[2] / 2000; return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(h))), dir: new THREE.Vector3(0, 0, 1).addScaledVector(side, 0.55).addScaledVector(up, 0.25), up, field: 0.019 }; } },
+    { scene: 'block', sy: 'inh', rc: 'gaba', title: 'Model: where it would sit', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 1, rec: 3,
+      body: `<b style="color:var(--warn)">Model, not a measurement.</b> The same receptor drawn in the cell body's membrane at this synapse, facing the axon ending: ${Ri.size_nm.mesh[2].toFixed(0)} nm tall, where the two cells' outlines are ${Ri.membrane.gap_to_axon_nm} nm apart (machine segmentation, 8 nm pixels). Where along the membrane it sits, and how many there are, is not known from these data.`,
+      data: [['Membrane', 'Where the neuron\'s outline crosses the line from the annotation\'s post point to its pre point, in the centre section (8 nm pixels)'], ['Placement', '<b class="d">Chosen by us</b>: pore centre on that membrane point, pointing at the axon ending; its turn about that axis is arbitrary'], ['Molecule', `PDB ${Ri.meta.id}, purified human protein (not from this tissue)`], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
+      view: () => { const p = recPose(3, 'gaba'); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.007))), dir: new THREE.Vector3(0, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 0.08 }; } },
   ];
   // Headline, one line and a kicker per step (the full caption and data go in "How we know")
   const HEADS = [
@@ -301,6 +329,12 @@ function defineSteps() {
     ['Molecule', 'One receptor, true size.', `A human glutamate receptor, ${R.size_nm.mesh[2].toFixed(0)} nm tall, beside the synapse for scale. <b class="warn">It was not imaged in this tissue.</b>`],
     [`PDB ${R.meta.id} · ${R.meta.resolution_A} Å`, 'Four chains, one channel.', 'GluN1 in blue, GluN2B in gold. Glutamate and glycine must both bind before the channel opens.'],
     ['<span class="warn">Model</span>', 'Where it would sit.', '<b class="warn">A model, not a measurement:</b> the receptor drawn in this spine\'s membrane, facing the axon.'],
+    ['Inhibitory synapse', 'The other kind.', 'Back in the tissue: an inhibitory input on the cell body itself, where almost every input is inhibitory.'],
+    ['4 nm pixels', 'An inhibitory synapse.', 'Green: the cell body. Magenta: an axon ending lying flat against it, full of vesicles. Machine outlines; machine-classified type.'],
+    null,
+    ['Molecule', 'A second receptor, true size.', `A human GABA-A receptor, ${Ri.size_nm.mesh[2].toFixed(0)} nm tall, beside the synapse. <b class="warn">It was not imaged in this tissue.</b>`],
+    [`PDB ${Ri.meta.id} · ${Ri.meta.resolution_A} Å`, 'Five chains, one pore.', 'α1 blue, β2 gold, γ2 lilac. GABA binds at two sites; the pore then lets chloride in.'],
+    ['<span class="warn">Model</span>', 'Where it would sit.', '<b class="warn">A model, not a measurement:</b> the receptor drawn in the cell body\'s membrane, facing the axon ending.'],
   ];
   STEPS.forEach((st, i) => { if (HEADS[i]) [st.kick, st.head, st.line] = HEADS[i]; });
 }
@@ -349,10 +383,14 @@ function setVis(st) {
     neuron.group.visible = !!st.neuron; neuron.syn.visible = !!st.syn;
     const o = st.meshOp ?? 1; neuron.mat.opacity = o; neuron.mat.transparent = o < 1; neuron.mat.depthWrite = o >= 1; neuron.mat.needsUpdate = true;
   }
-  if (syn.detail) { syn.detail.visible = !!st.detail; if (neuron.mesh) neuron.mesh.visible = !st.detail; } else if (neuron.mesh) neuron.mesh.visible = true;
-  if (syn.plane) { syn.plane.visible = !!st.em; syn.mat.uniforms.outl.value = st.em && st.em !== 3 ? 1 : 0; syn.showLabels = st.em === 2; } // em 3: the section without outlines
+  const sk = st.sy || 'exc'; let det = false;
+  for (const [k, sy] of Object.entries(syns)) {
+    if (sy.detail) { sy.detail.visible = !!st.detail && k === sk; det ||= sy.detail.visible; }
+    if (sy.plane) { const on = !!st.em && k === sk; sy.plane.visible = on; sy.mat.uniforms.outl.value = on && st.em !== 3 ? 1 : 0; sy.showLabels = on && st.em === 2; } // em 3: the section without outlines
+  }
+  if (neuron.mesh) neuron.mesh.visible = !det;
   $('zctl').classList.toggle('hidden', !st.em);
-  if (rec.group) placeReceptor(st.rec || 0);
+  for (const [k, r] of Object.entries(recs)) if (r.group) placeReceptor((st.rc || 'nmda') === k ? st.rec || 0 : 0, k);
 }
 function fade(u, to) { const from = u.value, t0 = performance.now(); const f = () => { const k = Math.min(1, (performance.now() - t0) / 700); u.value = from + (to - from) * k; if (k < 1) requestAnimationFrame(f); }; f(); }
 
@@ -372,7 +410,7 @@ async function show(i) {
   const slot = document.querySelector(`.beat[data-i="${i}"] .slot`); if (slot && st.em) slot.appendChild($('zctl'));
   if (!$('sheet').classList.contains('hidden')) openSheet(i);
   if (st.card?.keep) { // the previous view waits behind the card
-    const p = STEPS[i - 1]; await ensureSynapse(); if (step !== i) return; setActive('block'); setVis(p); goTo('block', p.view(), 0); booted(); return;
+    const p = STEPS[i - 1]; await ensureSynapse(p.sy); if (step !== i) return; setActive('block'); setVis(p); goTo('block', p.view(), 0); booted(); return;
   }
   if (st.card) {
     await ensureBlock(); if (step !== i) return;
@@ -389,10 +427,11 @@ async function show(i) {
   }
   else if (st.scene === 'block') ensureNeuron().catch(() => {}); // prefetch the next level (mesh streams from the H01 bucket)
   if (st.em) {
-    if (!syn.plane) { $('loading').textContent = 'Loading the electron micrographs…'; $('loading').classList.remove('hidden'); }
-    await ensureSynapse(); $('loading').classList.add('hidden'); if (step !== i) return;
-  } else if (st.neuron) ensureSynapse().catch(() => {}); // prefetch
-  if (st.rec) { await ensureReceptor(); if (step !== i) return; } else if (st.em) ensureReceptor().catch(() => {});
+    if (!syns[st.sy || 'exc'].plane) { $('loading').textContent = 'Loading the electron micrographs…'; $('loading').classList.remove('hidden'); }
+    await ensureSynapse(st.sy); $('loading').classList.add('hidden'); if (step !== i) return;
+    const sy = syns[st.sy || 'exc']; setSlice(sy.k ?? 0, st.sy || 'exc');
+  } else if (st.neuron) ensureSynapse(st.sy).catch(() => {}); // prefetch
+  if (st.rec) { await ensureReceptor(st.rc); if (step !== i) return; } else if (st.em) ensureReceptor(st.sy === 'inh' ? 'gaba' : 'nmda').catch(() => {});
   if (st.scene === 'block') { await ensureBlock(); if (step !== i) return; }
   setActive(st.scene); setVis(st);
   const first = document.body.classList.contains('booting');
@@ -444,14 +483,15 @@ function ensureNeuron() {
 /* ---------- level 4: one synapse at 4 nm ---------- */
 // The EM slices are a textured square at their measured place in the block (H01 µm): x, y from the crop's pixel grid,
 // z at the middle of the section. Outlines are drawn in the shader from the 8 nm label masks (bit 1 neuron, bit 2 axon).
-const syn = {}, DET = 6; // µm half-width of the fine-mesh patch
-let synReady = null;
-function ensureSynapse() {
-  if (!synReady) synReady = (async () => {
+const syns = { exc: {}, inh: {} }, DET = 6; // DET: µm half-width of the fine-mesh patch
+const SYN_LABELS = { exc: [['This neuron', 'spine head', 1], ['Axon ending', 'full of vesicles', 2]], inh: [['This neuron', 'cell body', 1], ['Axon ending', 'full of vesicles', 2]] };
+function ensureSynapse(key = 'exc') {
+  key ||= 'exc'; const syn = syns[key], Y = SYD[key];
+  if (!syn.ready) syn.ready = (async () => {
     await ensureBlock();
     const E = Y.em, ks = E.slices, nS = ks.length, [mw, mh] = [Y.mask.size_px[0], Y.mask.size_px[1]];
     const ld = new THREE.TextureLoader();
-    const [mbuf, ...ems] = await Promise.all([bin('m3/mask.bin'), ...ks.map((k) => new Promise((res, rej) => ld.load(`${D}m3/em_${k}.jpg`, res, undefined, rej)))]);
+    const [mbuf, ...ems] = await Promise.all([bin(`${Y.dir}/mask.bin`), ...ks.map((k) => new Promise((res, rej) => ld.load(`${D}${Y.dir}/em_${k}.jpg`, res, undefined, rej)))]);
     for (const t of ems) { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; }
     const masks = ks.map((_, i) => { const t = new THREE.DataTexture(mbuf.subarray(i * mw * mh, (i + 1) * mw * mh), mw, mh, THREE.RedFormat, THREE.UnsignedByteType);
       t.magFilter = t.minFilter = THREE.NearestFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; });
@@ -474,7 +514,7 @@ function ensureSynapse() {
     syn.plane = new THREE.Mesh(geo, syn.mat); syn.plane.renderOrder = 2; syn.plane.visible = false;
     syn.plane.position.set(o[0] - c[0], o[1] - c[1], 0); block.group.add(syn.plane);
     // label anchors: the centroid of each cell's pixels in the shown section
-    syn.labels = [['This neuron', 'spine head', 1], ['Axon ending', 'full of vesicles', 2]].map(([a, b, bit]) => {
+    syn.labels = SYN_LABELS[key].map(([a, b, bit]) => {
       const el = document.createElement('div'); el.className = 'lab'; el.style.opacity = 0; el.innerHTML = `${a}<small>${b}</small>`; $('labels').appendChild(el);
       return { el, bit, p: new THREE.Vector3() }; });
     // the neuron's finest mesh level (0), only the fragments within DET µm of the synapse, for the close view
@@ -485,14 +525,15 @@ function ensureSynapse() {
       syn.detail = new THREE.Mesh(dg, neuron.mat); neuron.group.add(syn.detail); Y.detailTris = cm.triangles;
       if (STEPS[step]) setVis(STEPS[step]); if (STEPS[step]?.detail && !$('sheet').classList.contains('hidden')) openSheet(step);
     }).catch((e) => console.warn('fine mesh', e));
-    setSlice(0);
-    const sl = $('zSlider'); sl.min = ks[0]; sl.max = ks[nS - 1]; sl.oninput = () => setSlice(+sl.value);
+    setSlice(0, key);
   })();
-  return synReady;
+  return syn.ready;
 }
-function setSlice(k) {
+function setSlice(k, key = curSy()) {
+  const syn = syns[key], Y = SYD[key]; if (!syn.mat) return;
   const E = Y.em, i = E.slices.indexOf(k), [mw, mh] = [Y.mask.size_px[0], Y.mask.size_px[1]], c = block.ctr;
-  if (i < 0) return;
+  if (i < 0) return; syn.k = k;
+  const sl = $('zSlider'); sl.min = E.slices[0]; sl.max = E.slices.at(-1);
   syn.mat.uniforms.em.value = syn.ems[i]; syn.mat.uniforms.mk.value = syn.masks[i];
   syn.plane.position.z = (E.z0 + k + 0.5) * 0.033 - c[2];
   const m = syn.masks[i].image.data;
@@ -506,48 +547,53 @@ function setSlice(k) {
 // The mesh is in nm with the membrane-spanning centre at the origin and +z pointing out of the cell. It lives in the
 // block group (H01 µm axes) scaled by 1/1000. Poses (H01 µm): 1 beside the synapse, off the section; 2 the same, for
 // the close-up; 3 the labelled Model, on the membrane at the synapse.
-const rec = {};
+const recs = { nmda: {}, gaba: {} };
 const blockOf = (p) => p.clone().applyEuler(block.group.rotation); // H01 µm (already centred) -> block scene
-function recPose(k) {
-  const c = block.ctr, mp = Y.memP, n = Y.memN, t = new THREE.Vector3(-n.y, n.x, 0);
+function recPose(k, key = 'nmda') {
+  const Y = SYD[RD[key].sy], c = block.ctr, mp = Y.memP, n = Y.memN, t = new THREE.Vector3(-n.y, n.x, 0);
   const at = new THREE.Vector3(mp[0] - c[0], mp[1] - c[1], mp[2] - c[2]);
   if (k === 3) return { p: at, n };
   return { p: at.clone().addScaledVector(t, 0.11).addScaledVector(n, 0.05).add(new THREE.Vector3(0, 0, 0.05)), n }; // 110 nm along, 50 nm out, 50 nm above
 }
-function placeReceptor(k) {
-  rec.group.visible = k > 0; rec.lig.visible = k === 2; rec.showLabels = k === 2; rec.badge = k === 3; rec.tag = k === 1;
+function placeReceptor(k, key = 'nmda') {
+  const rec = recs[key]; rec.group.visible = k > 0; rec.lig.visible = k === 2; rec.showLabels = k === 2; rec.badge = k === 3; rec.tag = k === 1;
   if (!k) return;
-  const P = recPose(k), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), P.n);
+  const P = recPose(k, key), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), P.n);
   rec.group.position.copy(P.p); rec.group.quaternion.copy(q);
   const side = new THREE.Vector3(0, 0, 1).cross(P.n).normalize(); // in the section plane, along the membrane
-  rec.memLab.p.copy(side.applyQuaternion(q.clone().invert()).multiplyScalar(-9)); // 9 nm to the side of the channel
+  rec.memLab.p.copy(side.applyQuaternion(q.clone().invert()).multiplyScalar(-(RD[key].size_nm.mesh[0] / 2 + 2.5))); // beside the channel
 }
-let recReady = null;
-function ensureReceptor() {
-  if (!recReady) recReady = (async () => {
+// colours by subunit (pairs of identical chains: the second one darker); ligand marker colours
+const REC_STYLE = {
+  nmda: { col: (s) => (s.includes('NMDA 1') ? 0x8fbfe8 : 0xf0c070), dark: 'CD', lig: [['glutamate', 0xff5a4f], ['glycine', 0x6cf08a]] },
+  gaba: { col: (s) => (s.includes('alpha-1') ? 0x8fbfe8 : s.includes('beta-2') ? 0xf0c070 : 0xc9a0f0), dark: 'CD', lig: [['GABA', 0xff5a4f]] },
+};
+function ensureReceptor(key = 'nmda') {
+  key ||= 'nmda'; const rec = recs[key], R = RD[key], ST = REC_STYLE[key];
+  if (!rec.ready) rec.ready = (async () => {
     await ensureBlock();
     const buf = await bin(R.file), pos = arr(buf, R.arrays.pos), tri = arr(buf, R.arrays.tri), ch = arr(buf, R.arrays.chain);
     const col = new Float32Array(pos.length), cc = new THREE.Color();
-    for (let i = 0; i < ch.length; i++) { const name = R.chains[ch[i]], n1 = R.subunits[name].name.includes('NMDA 1');
-      cc.setHex(n1 ? 0x8fbfe8 : 0xf0c070); if (name === 'C' || name === 'D') cc.multiplyScalar(0.82); col.set([cc.r, cc.g, cc.b], i * 3); }
+    for (let i = 0; i < ch.length; i++) { const name = R.chains[ch[i]];
+      cc.setHex(ST.col(R.subunits[name].name)); if (ST.dark.includes(name)) cc.multiplyScalar(0.82); col.set([cc.r, cc.g, cc.b], i * 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(tri), 1)); g.computeVertexNormals();
     rec.group = new THREE.Group(); rec.group.scale.setScalar(0.001); block.group.add(rec.group);
     rec.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, emissive: 0x202226 })); rec.group.add(rec.mesh);
     // ligand markers, drawn through the surface (they sit inside the binding domains)
     const lp = [], lc = [], labs = [];
-    for (const [name, hex] of [['glutamate', 0xff5a4f], ['glycine', 0x6cf08a]]) for (const L of R.ligands[name]) { lp.push(...L.pos_nm); cc.setHex(hex); lc.push(cc.r, cc.g, cc.b); labs.push([name, L.pos_nm]); }
+    for (const [name, hex] of ST.lig) for (const L of R.ligands[name]) { lp.push(...L.pos_nm); cc.setHex(hex); lc.push(cc.r, cc.g, cc.b); labs.push([name, L.pos_nm]); }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
     rec.lig = new THREE.Points(lg, new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
     rec.lig.renderOrder = 6; rec.group.add(rec.lig);
     const mk = (html, p) => { const el = document.createElement('div'); el.className = 'lab'; el.style.opacity = 0; el.innerHTML = html; $('labels').appendChild(el); return { el, p: new THREE.Vector3(...p) }; };
     rec.labels = labs.map(([n, p]) => mk(`<span style="font-size:11px">${n}</span>`, [p[0], p[1], p[2] + 1.1]));
     rec.labels.push(mk('Membrane part<small>channel, approximate span</small>', [0, 0, 0])); rec.memLab = rec.labels.at(-1);
-    rec.tagEl = mk(`One receptor<small>${R.size_nm.mesh[2].toFixed(0)} nm tall, true size</small>`, [0, 0, 26]);
-    rec.badgeEl = mk('<span style="color:var(--warn);letter-spacing:.08em">MODEL</span><small>not measured</small>', [0, 0, 21]);
-    placeReceptor(STEPS[step]?.rec || 0);
+    rec.tagEl = mk(`One receptor<small>${R.size_nm.mesh[2].toFixed(0)} nm tall, true size</small>`, [0, 0, R.size_nm.mesh[2] + 9]);
+    rec.badgeEl = mk('<span style="color:var(--warn);letter-spacing:.08em">MODEL</span><small>not measured</small>', [0, 0, R.size_nm.mesh[2] + 4]);
+    placeReceptor((STEPS[step]?.rc || 'nmda') === key ? STEPS[step]?.rec || 0 : 0, key);
   })();
-  return recReady;
+  return rec.ready;
 }
 
 let blockReady = null;
@@ -584,12 +630,12 @@ function frame() {
       L.el.style.opacity = block.showLabels && tmp.z < 1 ? 1 : 0;
     }
   } else if (block.labels) for (const L of block.labels) L.el.style.opacity = 0;
-  if (syn.labels) for (const L of syn.labels) {
+  for (const syn of Object.values(syns)) if (syn.labels) for (const L of syn.labels) {
     tmp.copy(L.p).applyMatrix4(block.group.matrixWorld).project(S.block.camera);
     L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
     L.el.style.opacity = active === 'block' && syn.showLabels && !anim ? 1 : 0;
   }
-  if (rec.labels) {
+  for (const rec of Object.values(recs)) if (rec.labels) {
     for (const L of rec.labels) { tmp.copy(L.p).applyMatrix4(rec.group.matrixWorld).project(S.block.camera);
       L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
       L.el.style.opacity = active === 'block' && rec.showLabels && !anim ? 1 : 0; }
@@ -617,15 +663,20 @@ async function main() {
   S.brain.controls.minDistance = distFor(1.5, S.brain.camera); S.brain.controls.maxDistance = 900;
   S.block.controls.minDistance = 0.005; S.block.controls.maxDistance = 40000;
   M = await (await fetch(D + 'm1.json')).json();
-  [N, Y, R] = await Promise.all(['m2.json', 'm3.json', 'm4.json'].map((f) => fetch(D + f).then((r) => r.json())));
-  Y.memP = [...R.membrane.point_um, R.membrane.z_um]; Y.memN = new THREE.Vector3(R.membrane.normal[0], R.membrane.normal[1], 0).normalize();
-  Y.mid = Y.pre_um.map((v, k) => (v + Y.post_um[k]) / 2);
-  Y.ctr = [Y.em.origin_um[0] + Y.em.size_um[0] / 2, Y.em.origin_um[1] + Y.em.size_um[1] / 2, (Y.em.z0 + 0.5) * 0.033];
+  [N, Y, R, Yi, Ri] = await Promise.all(['m2.json', 'm3.json', 'm4.json', 'm6.json', 'm6r.json'].map((f) => fetch(D + f).then((r) => r.json())));
+  Object.assign(SYD, { exc: Y, inh: Yi }); Object.assign(RD, { nmda: R, gaba: Ri });
+  for (const [y, r, dir] of [[Y, R, 'm3'], [Yi, Ri, 'm6']]) {
+    y.dir = dir; r.sy = y === Y ? 'exc' : 'inh';
+    y.memP = [...r.membrane.point_um, r.membrane.z_um]; y.memN = new THREE.Vector3(r.membrane.normal[0], r.membrane.normal[1], 0).normalize();
+    y.mid = y.pre_um.map((v, k) => (v + y.post_um[k]) / 2);
+    y.ctr = [y.em.origin_um[0] + y.em.size_um[0] / 2, y.em.origin_um[1] + y.em.size_um[1] / 2, (y.em.z0 + 0.5) * 0.033];
+  }
   const [buf, ov, t80, t20] = await Promise.all([bin(M.brain.file), fetch(D + M.overlay.file).then((r) => r.json()), tex(D + 'section80.jpg'), tex(D + 'section20.jpg')]);
   OV = ov; buildBrain(buf, t80, t20); resize(); defineSteps();
   $('loading').classList.add('hidden');
   // scrolling drives the story, so the wheel does not zoom; on touch screens the stage does not take the finger either
   for (const s of Object.values(S)) { s.controls.enableZoom = false; if (matchMedia('(pointer: coarse)').matches) { s.controls.enabled = false; s.r.domElement.style.touchAction = 'pan-y'; } }
+  $('zSlider').oninput = () => setSlice(+$('zSlider').value);
   $('sheetClose').onclick = () => $('sheet').classList.add('hidden');
   $('srcBtn').onclick = () => { $('sheet').classList.add('hidden'); $('sources').classList.toggle('hidden'); };
   $('srcClose').onclick = () => $('sources').classList.add('hidden');
@@ -633,7 +684,8 @@ async function main() {
     if (e.key === 'Escape') { $('sheet').classList.add('hidden'); $('sources').classList.add('hidden'); }
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goStep(step + 1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goStep(step - 1); }
-    if (syn.plane && STEPS[step]?.em && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const v = +$('zSlider').value + (e.key === 'ArrowUp' ? 1 : -1); setSlice(Math.max(Y.em.slices[0], Math.min(Y.em.slices.at(-1), v))); } });
+    const ys = SYD[curSy()];
+    if (syns[curSy()].plane && STEPS[step]?.em && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const v = +$('zSlider').value + (e.key === 'ArrowUp' ? 1 : -1); setSlice(Math.max(ys.em.slices[0], Math.min(ys.em.slices.at(-1), v))); } });
   const q = new URLSearchParams(location.search), noui = q.has('noui');
   if (noui) { document.body.classList.add('noui'); resize(); } // for figures
   const want = Math.max(0, Math.min(STEPS.length - 1, +(q.get('step') || (location.hash.match(/step-(\d+)/) || [])[1] || 1) - 1));

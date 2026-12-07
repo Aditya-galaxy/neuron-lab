@@ -23,12 +23,23 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'web/public/data/zoom'; RAW = ROOT / 'data/raw/pdb'; RAW.mkdir(parents=True, exist_ok=True)
-PDB = '9OOR'
+# entries shipped: tag -> settings. Residue ranges (as deposited) are used only to orient the receptor (centroids).
+CONF = {
+    # milestone 4: human NMDA receptor (GluN1/GluN2B) for the excitatory spine synapse of m3
+    'm4': dict(pdb='9OOR', chains=None, tmd=[(555, 660), (805, 860)], atd=[(1, 380)],
+               ligands=(('GLU', 'glutamate'), ('GLY', 'glycine')), synapse='m3'),
+    # milestone 6: human GABA-A receptor alpha1-beta2-gamma2 with GABA (Kim et al., Nature 2020) for the inhibitory synapse
+    # of m6. Chains A-E are the receptor; chains I-L are a mouse Fab fragment added for imaging and are left out.
+    # Pentameric receptor: extracellular domain about residues 1-210, M1-M4 helices from about 225 (the M3-M4 loop was
+    # removed in the construct).
+    'm6r': dict(pdb='6X3Z', chains='ABCDE', tmd=[(225, 360)], atd=[(1, 210)], ligands=(('ABU', 'GABA'),), synapse='m6'),
+}
+TAG = 'm4'; PDB = CONF[TAG]['pdb']
 RADII = {'C': 1.70, 'N': 1.55, 'O': 1.52, 'S': 1.80}
 PROBE, H, TRIS = 1.4, 0.5, 90_000
 # residue ranges (UniProt numbering, as deposited): transmembrane helices M1-M4 and the amino-terminal domain, used only
 # to orient the receptor (centroids)
-TMD = [(555, 660), (805, 860)]; ATD = [(1, 380)]
+TMD, ATD = CONF[TAG]['tmd'], CONF[TAG]['atd']
 
 
 def rcsb(path):
@@ -80,9 +91,14 @@ def surface(xyz, rad):
     return v + lo, f[:, ::-1].copy()  # field rises inward: flip so triangles face out (counter-clockwise from outside)
 
 
+def protein(A):
+    p = A['group'] == 'ATOM'
+    return p if CONF[TAG]['chains'] is None else p & np.isin(A['chain'], list(CONF[TAG]['chains']))
+
+
 def main():
     A = atoms()
-    prot = A['group'] == 'ATOM'
+    prot = protein(A)
     xyz = A['xyz']
     tm = prot & in_ranges(A['res'], TMD); atd = prot & in_ranges(A['res'], ATD)
     R = rot_to_z(xyz[atd].mean(0) - xyz[tm].mean(0)); o = xyz[tm].mean(0)
@@ -97,12 +113,12 @@ def main():
     _, near = cKDTree(P).query(v2)
     chains = sorted(set(A['chain'][prot])); ch = np.array([chains.index(c) for c in A['chain'][prot][near]], np.uint8)
     nm = (v2 / 10).astype(np.float32)
-    with open(OUT / 'm4.bin', 'wb') as fh:
+    with open(OUT / f'{TAG}.bin', 'wb') as fh:
         fh.write(nm.tobytes()); fh.write(f2.astype(np.uint32).tobytes()); fh.write(ch.tobytes())
-    np.save(ROOT / 'data/raw/zoom/m4_full_v.npy', v); np.save(ROOT / 'data/raw/zoom/m4_full_f.npy', f)
+    np.save(ROOT / f'data/raw/zoom/{TAG}_full_v.npy', v); np.save(ROOT / f'data/raw/zoom/{TAG}_full_f.npy', f)
 
     lig = {}
-    for comp, name in (('GLU', 'glutamate'), ('GLY', 'glycine')):
+    for comp, name in CONF[TAG]['ligands']:
         m = (A['group'] == 'HETATM') & (A['comp'] == comp)
         lig[name] = [dict(chain=str(c), pos_nm=(X[m & (A['chain'] == c)].mean(0) / 10).round(3).tolist()) for c in sorted(set(A['chain'][m]))]
 
@@ -120,8 +136,8 @@ def main():
 
     # the membrane at the M3 synapse: walk from the post point toward the pre point in the centre section until the
     # neuron's mask ends (8 nm pixels); the normal points from the neuron into the cleft (post -> pre)
-    J3 = json.loads((OUT / 'm3.json').read_text()); E = J3['em']; S8 = J3['mask']['size_px'][0]; NZ = len(E['slices']) // 2
-    mask = np.frombuffer((OUT / 'm3/mask.bin').read_bytes(), np.uint8).reshape(-1, S8, S8)[NZ]
+    SY = CONF[TAG]['synapse']; J3 = json.loads((OUT / f'{SY}.json').read_text()); E = J3['em']; S8 = J3['mask']['size_px'][0]; NZ = len(E['slices']) // 2
+    mask = np.frombuffer((OUT / SY / 'mask.bin').read_bytes(), np.uint8).reshape(-1, S8, S8)[NZ]
     pre, post = np.array(J3['pre_um'][:2]), np.array(J3['post_um'][:2]); n = (pre - post) / np.linalg.norm(pre - post)
     o8 = np.array(E['origin_um'])
     ts = np.arange(0, np.linalg.norm(pre - post) + 1e-9, 0.002)
@@ -132,17 +148,18 @@ def main():
     gap_nm = round(float((t1 - t0) * 1000))  # from the neuron's outline to the axon's, along post -> pre (8 nm pixels)
 
     span = nm.max(0) - nm.min(0); aspan = (X[prot].max(0) - X[prot].min(0)) / 10
-    J = dict(meta=meta, subunits=subunits, chains=chains, atoms_protein=int(prot.sum()), file='m4.bin',
+    J = dict(meta=meta, subunits=subunits, chains=chains, atoms_protein=int(prot.sum()), file=f'{TAG}.bin', excluded_chains=sorted(set(A['chain'][(A['group'] == 'ATOM') & ~prot])), synapse=SY,
              arrays=dict(pos=[0, 'float32', [len(nm), 3]], tri=[nm.nbytes, 'uint32', [len(f2), 3]], chain=[nm.nbytes + f2.size * 4, 'uint8', [len(nm)]]),
              surface=dict(kind='solvent-excluded', probe_A=PROBE, grid_A=H, radii='Bondi', triangles_full=int(len(f)), triangles=int(len(f2)), vertices=int(len(nm))),
              size_nm=dict(mesh=span.round(2).tolist(), atoms=aspan.round(2).tolist()),
-             ligands=lig, orient='z: centre of M1-M4 helices -> centre of amino-terminal domains; origin at the M1-M4 centre',
+             ligands=lig, orient='z: centre of M1-M4 helices -> centre of the extracellular domains (residue ranges in CONF); origin at the M1-M4 centre',
              membrane=dict(point_um=edge.round(4).tolist(), z_um=(E['z0'] + 0.5) * 0.033, normal=n.round(4).tolist(),
                            gap_to_axon_nm=gap_nm, note='edge of the neuron mask along post -> pre in the centre section (8 nm pixels); gap = to the axon mask'))
-    (OUT / 'm4.json').write_text(json.dumps(J, indent=1))
+    (OUT / f'{TAG}.json').write_text(json.dumps(J, indent=1))
     print(json.dumps(dict(size=J['size_nm'], tris=len(f2), lig=lig, membrane=J['membrane'], sub={k: (v['organism'], v['host']) for k, v in subunits.items()}), indent=0))
-    print('bytes', (OUT / 'm4.bin').stat().st_size)
+    print('bytes', (OUT / f'{TAG}.bin').stat().st_size)
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 1: TAG = sys.argv[1]; PDB = CONF[TAG]['pdb']; TMD, ATD = CONF[TAG]['tmd'], CONF[TAG]['atd']
     main()

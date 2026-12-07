@@ -265,6 +265,21 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
   0.03 nm (max 0.15 nm) outside the atoms' van der Waals spheres and encloses every atom centre (winding number 1);
   extent 13.5 × 9.9 × 17.3 nm vs 13.2 × 9.5 × 17.0 nm between the outermost atom centres.
 
+### Level 6: the inhibitory branch (milestone 6)
+- Steps 19–24 go back to the same neuron for the other kind of synapse: input 1702, machine-classified inhibitory, on
+  the cell body (8 µm from its centre). It was picked by eye as the clearest of the 17 inhibitory inputs that lie within
+  14 µm of the soma centre and within one section: a flat axon ending full of vesicles, lying against the cell body.
+  `scripts/build_zoom_m3.py m6` makes the same 4 nm crop and masks as M3. The checks (`scripts/verify_zoom_m3.py m6`)
+  give the same results: the EM and both masks are pixel-identical to my own decoders, the mesh cut is a median 16 nm
+  (max 45 nm) from the mask edge, and both annotation points lie inside their cells.
+- Receptor: PDB 6X3Z, human GABA-A α1β2γ2 with GABA bound, cryo-EM 3.23 Å (Kim et al., Nature 2020). The mouse Fab
+  chains I–L (added for imaging) are left out. `scripts/build_zoom_m4.py m6r` makes the same solvent-excluded surface
+  (788,116 → 90,000 triangles, 8.2 × 8.4 × 11.7 nm). The checks (`scripts/verify_zoom_m4.py m6r`): 13,653 atoms,
+  identical to gemmi; the surface is a median 0.03 nm (max 0.15 nm) outside the atoms; winding number 1 for every
+  atom centre tested.
+- Like M4, the branch has a specimen-jump card, a true-size step, a close-up and a labelled **Model** step.
+- The page code now handles any number of synapses (`syns`, keyed `exc`/`inh`) and receptors (`recs`, keyed `nmda`/`gaba`).
+
 ### Scroll story and homepage hero (milestone 5, polish)
 - `/zoom` is a scroll story: the 3D stage is pinned full-screen, and each of the 18 steps is one screen with a short
   headline and one line. Scrolling (or the rail, arrow keys, `?step=N` / `#step-N`) moves the camera. The full
