@@ -265,6 +265,17 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
   0.03 nm (max 0.15 nm) outside the atoms' van der Waals spheres and encloses every atom centre (winding number 1);
   extent 13.5 × 9.9 × 17.3 nm vs 13.2 × 9.5 × 17.0 nm between the outermost atom centres.
 
+### Scroll story and homepage hero (milestone 5, polish)
+- `/zoom` is a scroll story: the 3D stage is pinned full-screen, and each of the 18 steps is one screen with a short
+  headline and one line. Scrolling (or the rail, arrow keys, `?step=N` / `#step-N`) moves the camera. The full
+  numbers and methods for each step are in **How we know**, and full citations are under **Sources**. The two
+  specimen jumps keep their own screens, and the one view that is not a measurement keeps its **Model** label.
+- Mobile: the picture fills the top 60% of the screen and the words sit below it. On card screens the scale bar and labels are hidden.
+- First view loads about 1.6 MB compressed (brain mesh 943 KB, sections 450 KB, JS about 140 KB). EM slices load when reached (about 280 KB each).
+- Homepage hero: six frames of the zoom, captured headless from `/zoom?step=N&noui` (steps 1, 3, 8, 10, 14, 17), each
+  captioned with its source and with the specimen jumps named. `public/img/zoom.jpg` (also the share image) is the
+  same six frames.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the

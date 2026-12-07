@@ -8,59 +8,62 @@
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/brand/icon-180.png" type="image/png" sizes="180x180" />
   <link rel="apple-touch-icon" href="/brand/icon-180.png" />
-  <meta name="theme-color" content="#17181b" />
+  <meta name="theme-color" content="#000000" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Neuron Lab" />
   <meta property="og:title" content="Human zoom · Neuron Lab" />
   <meta property="og:description" content="From a whole human brain down to one synapse at 4 nm and a receptor molecule, in measured data: BigBrain, H01 and the PDB." />
   <meta property="og:url" content="https://neuronlab.web.app/zoom" />
   <meta property="og:image" content="https://neuronlab.web.app/img/zoom.jpg" />
-  <meta property="og:image:alt" content="Human zoom: whole brain, a 20 µm section, cortical layers and capillaries, in measured data (BigBrain and H01)" />
+  <meta property="og:image:alt" content="Human zoom: a whole brain, cortical layers, one neuron, a synapse at 4 nm and a receptor molecule, in measured data" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="/src/style.css" />
   <link rel="stylesheet" href="/src/zoom/zoom.css" />
 </head>
-<body>
+<body class="story booting">
   <div id="stageBrain" class="stage on"></div>
   <div id="stageBlock" class="stage"></div>
   <div id="labels"></div>
+  <div id="shade"></div>
 
   <header id="top">
     <a class="logo" href="/"><img class="mark" src="/brand/mark.svg" alt="" width="17" height="19" />Neuron Lab</a>
     <nav class="site"><a href="/">Home</a><a href="/viewer">Viewer</a><a href="/tour">Cortex tour</a><a href="/zoom" class="cur">Human zoom</a></nav>
     <span class="stats" id="specimen">Human brain · BigBrain → H01</span>
+    <button id="srcBtn" class="ghost">Sources</button>
   </header>
 
-  <section id="caption" class="panel" aria-live="polite">
-    <div class="step"><span id="stepNo">1</span> / <span id="stepAll">8</span></div>
-    <h1 id="capTitle">Loading…</h1>
-    <p id="capBody"></p>
-    <div id="zctl" class="hidden"><label for="zSlider">Section</label><input type="range" id="zSlider" min="-4" max="4" step="1" value="0" /><span id="zVal">0</span></div>
-    <details id="capMore" open><summary>Data, method and licence</summary><dl id="capData"></dl></details>
-    <div class="nav">
-      <button id="back" disabled>Back</button>
-      <button id="next" class="p" disabled>Next</button>
-    </div>
-  </section>
+  <main id="beats" aria-live="polite"></main>
+  <nav id="rail" aria-label="Steps"></nav>
 
-  <div id="scale" class="panel">
+  <div id="scale">
     <div id="bar"><span></span></div>
     <div id="barLabel">–</div>
     <div id="fov">–</div>
   </div>
 
-  <div id="card" class="hidden" role="dialog" aria-labelledby="cardTitle">
-    <div class="inner">
-      <div class="kicker">Specimen jump</div>
-      <h2 id="cardTitle">From one person to another</h2>
-      <div class="two">
-        <div><h3 id="cardAT">Before: BigBrain</h3><p id="cardA"></p></div>
-        <div class="arrow">→</div>
-        <div><h3 id="cardBT">After: H01</h3><p id="cardB"></p></div>
-      </div>
-      <p class="why" id="cardWhy"></p>
-    </div>
-  </div>
+  <div id="zctl" class="hidden"><label for="zSlider">Section</label><input type="range" id="zSlider" min="-4" max="4" step="1" value="0" /><span id="zVal">0</span></div>
+
+  <aside id="sheet" class="hidden" role="dialog" aria-labelledby="sheetTitle">
+    <button class="close" id="sheetClose" aria-label="Close">×</button>
+    <div class="kick">How we know</div>
+    <h2 id="sheetTitle"></h2>
+    <p id="sheetBody"></p>
+    <dl id="sheetData"></dl>
+  </aside>
+
+  <aside id="sources" class="hidden" role="dialog" aria-labelledby="srcTitle">
+    <button class="close" id="srcClose" aria-label="Close">×</button>
+    <div class="kick">Sources</div>
+    <h2 id="srcTitle">Every picture here is published data</h2>
+    <ol class="refs">
+      <li><b>BigBrain</b> (whole brain, surfaces, sections). Amunts K, Lepage C, Borgeat L, et al. BigBrain: an ultrahigh-resolution 3D human brain model. <i>Science</i> 340:1472–1475 (2013). <a href="https://doi.org/10.1126/science.1235381" target="_blank" rel="noopener">doi:10.1126/science.1235381</a>. Release 2015 from <a href="https://bigbrain.loris.ca" target="_blank" rel="noopener">bigbrain.loris.ca</a>; 8-bit volume served by the Human Brain Project. Licence CC BY-NC-SA 4.0.</li>
+      <li><b>DKT atlas labels on BigBrain</b> (the orange middle temporal gyrus), distributed with the BigBrain 2015 release (DKT40 labels on the pial surfaces). Same licence.</li>
+      <li><b>H01</b> (cells, layers, vessels, the neuron, synapses, electron micrographs, segmentations). Shapson-Coe A, Januszewski M, Berger DR, et al. A petavoxel fragment of human cerebral cortex reconstructed at nanoscale resolution. <i>Science</i> 384:eadk4858 (2024). <a href="https://doi.org/10.1126/science.adk4858" target="_blank" rel="noopener">doi:10.1126/science.adk4858</a>. Release 2021-06-01, <a href="https://h01-release.storage.googleapis.com/landing.html" target="_blank" rel="noopener">h01-release</a>. Licence CC BY 4.0.</li>
+      <li><b>Glutamate receptor, PDB 9OOR</b>. Kang H, Steigerwald R, Ullman EZ, et al. Mechanism of conductance control and neurosteroid binding in NMDA receptors. <i>Nature</i> (2025). <a href="https://doi.org/10.1038/s41586-025-09695-4" target="_blank" rel="noopener">doi:10.1038/s41586-025-09695-4</a>. Entry at <a href="https://www.rcsb.org/structure/9OOR" target="_blank" rel="noopener">RCSB PDB</a> (Berman HM et al., <i>Nucleic Acids Res</i> 28:235, 2000). PDB data: CC0 1.0.</li>
+    </ol>
+    <p class="note">What we did to the data, and how we checked it, is stated in each step's <b>How we know</b> and in the project README. Two jumps between specimens are marked with their own screens; the one view that is not a measurement is labelled <b class="warn">Model</b>.</p>
+  </aside>
 
   <div id="loading">Loading measured data…</div>
   <script type="module" src="/src/zoom/zoom.js"></script>

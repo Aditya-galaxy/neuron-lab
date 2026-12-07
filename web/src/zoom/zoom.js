@@ -240,17 +240,17 @@ function defineSteps() {
       data: [['Layers', 'Layer of each cell from the published layer segmentation (2 µm level) at the cell\'s centroid; ' + `${fmtN(C.no_layer)} cells fall outside it (grey)`], ['Sizes', '<b class="d">Dot size</b> is the cell body\'s equivalent-sphere diameter, from 2 µm voxels, so coarse'], LIC_H01],
       view: () => ({ target: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0.35, -0.5, 1), up: new THREE.Vector3(0, 1, 0), field: 4200 }) },
     { scene: 'block', title: 'Cell bodies and blood vessels', cells: 0.35, vessels: 1,
-      body: 'Zoomed into layers 2 and 3. The red tubes are the blood vessels traced through the volume, down to capillaries a few micrometres wide, threading between the cell bodies. Drag to turn the slab; scroll to zoom.',
+      body: 'Zoomed into layers 2 and 3. The red tubes are the blood vessels traced through the volume, down to capillaries a few micrometres wide, threading between the cell bodies. Drag to turn the slab.',
       data: [['Display', '<b class="d">Cells drawn see-through</b> here so the vessels behind them show'], ['Vessels', M.vessels ? `${fmtN(M.vessels.segments)} vessel segments, dataset meshes (level ${M.vessels.lod}); ${M.vessels.simplified === 'none' ? 'not simplified' : '<b class="d">simplified for display</b> to ' + fmtN(M.vessels.triangles) + ' triangles'}` : 'not loaded'], ['Cells', 'Same cell bodies; dot size is coarse (2 µm voxels)'], LIC_H01],
       view: () => { const L = C.layers.L2.centroid_um, L3 = C.layers.L3.centroid_um, c = block.ctr; const p = new THREE.Vector3((L[0] + L3[0]) / 2 - c[0], (L[1] + L3[1]) / 2 - c[1], 0).applyEuler(block.group.rotation); return { target: p, dir: new THREE.Vector3(0.45, -0.35, 1), up: new THREE.Vector3(0, 1, 0), field: 300 }; } },
     { scene: 'block', title: 'One neuron', cells: 0.07, vessels: 0, neuron: 1,
       body: `One pyramidal neuron from layer 3, traced in full by the H01 team. The cell body sits in layer 3; the apical dendrite climbs toward the surface and the basal dendrites spread around the cell body. It is one of the 104 cells the authors corrected by hand.`,
       data: [['Cell', `H01 proofread cell ${N.cell} (tags: ${N.tags.join(', ')}); cell body ${N.soma.diameter_um} µm across`], ['Shape', 'The dataset\'s own surface mesh, streamed from the H01 bucket and decoded in your browser (coarse level first, then level 2: 571,892 triangles)'], ['Checked', 'Same vertices and triangles as CloudVolume at both levels'], ['Other cells', '<b class="d">Dimmed</b> so the neuron stands out'], LIC_H01],
-      view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(wide() ? -200 : 0, 90, 0)), dir: new THREE.Vector3(0.3, -0.25, 1), up: new THREE.Vector3(0, 1, 0), field: 820 }) },
+      view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(0, 90, 0)), dir: new THREE.Vector3(0.3, -0.25, 1), up: new THREE.Vector3(0, 1, 0), field: 820 }) },
     { scene: 'block', title: 'Its synapses', cells: 0.08, vessels: 0, neuron: 1, syn: 1,
       body: `Every dot is a synapse on this neuron: ${fmtN(N.inputs.n)} inputs it receives and ${fmtN(N.outputs.n)} outputs it makes along its axon. Orange inputs are excitatory, blue are inhibitory. Near the cell body almost all inputs are inhibitory (85 of 89 within 30 µm); out on the dendrites about a third are (36% beyond 60 µm).`,
       data: [['Synapses', `${fmtN(N.inputs.n)} inputs and ${fmtN(N.outputs.n)} outputs, from the authors' list for this proofread cell`], ['Type', `Excitatory ${fmtN(N.counts.post.excitatory)}, inhibitory ${fmtN(N.counts.post.inhibitory)} inputs; <b class="d">machine-classified</b> by the H01 team${N.counts.post.unmatched ? `; ${fmtN(N.counts.post.unmatched)} not matched (grey)` : ''}`], ['Outputs', `White. The classifier calls ${fmtN(N.counts.pre.inhibitory)} of the ${fmtN(N.outputs.n)} <b class="d">inhibitory</b>, but a pyramidal cell's outputs should all be excitatory: a sign of its error rate`], ['Checked', 'Every synapse matched bit-exactly to the dataset\'s annotations (relationship and spatial indexes) and lies within 1 µm of this neuron\'s surface (median 0.02 µm)'], ['Markers', '<b class="d">Dots mark positions</b>; they are drawn larger than a synapse so they can be seen'], LIC_H01],
-      view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(wide() ? -100 : 0, 40, 0)), dir: new THREE.Vector3(0.2, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 420 }) },
+      view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(0, 40, 0)), dir: new THREE.Vector3(0.2, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 420 }) },
     { scene: 'block', title: 'Along one dendrite', cells: 0, vessels: 0, neuron: 1, syn: 1,
       body: 'Closer, on the stretch of dendrite with the most inputs. Each dot sits where the electron microscope shows a synapse onto this cell. Next: one of these synapses, in the electron microscope itself.',
       data: [['Synapses', 'Same synapses, at their measured positions (8 × 8 × 33 nm voxels)'], ['Markers', '<b class="d">Dots mark positions</b>, about 1 µm across on screen at this scale; a synapse\'s contact is a few hundred nanometres'], LIC_H01],
@@ -258,11 +258,11 @@ function defineSteps() {
     { scene: 'block', title: 'One synapse, in place', cells: 0, vessels: 0, neuron: 1, syn: 0, meshOp: 0.5, em: 1, detail: 1,
       body: `One excitatory input on a dendritic spine, ${Y_DIST()} µm from the cell body. The grey square is a real electron micrograph, 2.56 µm across, placed at its measured position: one ${Y_SEC} nm section cutting through the spine. The green line is where this neuron crosses it. Use the slider to step through the 9 sections around it.`,
       data: () => [['Image', 'H01 electron microscopy at its <b class="m">full resolution, 4 nm pixels</b>, one 33 nm section per slider step'], ['Neuron', Y.detailTris ? `The dataset's finest surface mesh (level 0), <b class="d">only the part within ${DET} µm of the synapse</b> (${fmtN(Y.detailTris)} triangles), <b class="d">drawn see-through</b> so the section shows inside it` : 'The dataset\'s level-2 surface mesh while the finest level loads, <b class="d">drawn see-through</b> so the section shows inside it'], ['Choice', 'Picked by eye as the clearest of 12 randomly drawn excitatory inputs lying within one section'], LIC_H01],
-      view: () => { const t = nPos(Y.mid); return { target: t.clone().add(new THREE.Vector3(wide() ? -2.2 : 0, wide() ? 0 : -1.4, 0)), dir: new THREE.Vector3(0.55, -0.45, 1), up: new THREE.Vector3(0, 1, 0), field: 7 }; } },
+      view: () => { const t = nPos(Y.mid); return { target: t.clone().add(new THREE.Vector3(0, 0, 0)), dir: new THREE.Vector3(0.55, -0.45, 1), up: new THREE.Vector3(0, 1, 0), field: 7 }; } },
     { scene: 'block', title: 'A synapse at 4 nanometres', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 2,
       body: 'The green outline is this neuron: the head of one of its spines. The magenta outline is the axon that contacts it. The axon\'s ending is packed with small round vesicles, each about 40 nm across, that hold the neurotransmitter. Where the two cells touch, the spine\'s membrane is lined by a dark band, the postsynaptic density.',
       data: [['Image', `4 nm pixels, ${Y.em.size_px[0]}×${Y.em.size_px[1]} px, 9 sections 33 nm apart; JPEG quality ${Y.em.jpeg_quality} (mean error 2.2 grey levels of 255). <b class="m">No smoothing or contrast change</b>: the grain is the microscope's noise`], ['Outlines', `Green: the proofread neuron in H01's proofread segmentation. Magenta: segment ${Y.pre_segment} of the automatic segmentation (c3), the presynaptic cell named by the synapse annotation. Both are <b class="d">machine segmentation</b>, drawn as outlines at their 8 nm pixels`], ['Labels', 'Vesicles and the postsynaptic density are named by us from the image; they are not annotated in the dataset'], ['Checked', 'The image matches our own read of the raw files pixel for pixel; both outlines match our own decode of the segmentation pixel for pixel; the neuron\'s surface mesh crosses these sections a median 16 nm from the green outline; the annotation\'s pre and post points lie inside the magenta and green cells'], ['Type', `<b class="d">Machine-classified</b> ${Y.type_name} by the H01 team`], LIC_H01],
-      view: () => ({ target: nPos(Y.ctr).add(new THREE.Vector3(wide() ? -0.55 : 0, wide() ? 0 : -0.55, 0)), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: wide() ? 2.4 : 2.5 }) },
+      view: () => ({ target: nPos(Y.ctr).add(new THREE.Vector3(0, 0, 0)), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: 2.4 }) },
     { card: { h: 'From tissue to a purified molecule', at: 'Before: H01 tissue', bt: `After: PDB ${R.meta.id}`, next: 'Continue to the molecule', keep: true,
         a: 'The synapse above, imaged where it sits in this person\'s cortex. At 4 nm pixels the microscope shows membranes and vesicles, but not single protein molecules.',
         b: `A human NMDA-type glutamate receptor, one of the receptors found at excitatory synapses like this one. Its genes were expressed in insect cells, the protein purified, frozen and imaged by cryo-electron microscopy; the atomic model combines many copies (${R.meta.resolution_A} Å; ${R.meta.citation.authors[0].split(',')[0]} et al., ${R.meta.citation.journal} ${R.meta.citation.year}).`,
@@ -271,17 +271,64 @@ function defineSteps() {
     { scene: 'block', title: 'A receptor at true size', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 3, rec: 1,
       body: `The small shape beside the synapse is one glutamate receptor at its true size: ${R.size_nm.mesh[2].toFixed(0)} nm tall. Here the outlines of the spine and the axon, shown two steps back, are ${R.membrane.gap_to_axon_nm} nm apart. It floats above the section and is drawn here only for scale: it was not imaged in this tissue. Receptors like it sit in the spine's membrane, facing the axon.`,
       data: [['Molecule', `PDB <a href="https://www.rcsb.org/structure/${R.meta.id}" target="_blank" rel="noopener">${R.meta.id}</a>: ${R.meta.title.replace('hGluN1a-2B NMDAR', 'human GluN1/GluN2B NMDA receptor')}`], ['Placement', '<b class="d">Placed by us</b> beside the synapse, upright as it would stand in the membrane, 50 nm off the section; same scale as the image'], ['Image', 'The same 4 nm section, without the outlines; at this zoom each 4 nm pixel is several screen pixels wide'], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
-      view: () => { const t = recPose(1).p.clone().lerp(recPose(3).p, 0.5); return { target: blockOf(t).add(new THREE.Vector3(wide() ? -0.07 : 0, wide() ? 0 : -0.05, 0)), dir: new THREE.Vector3(0.35, -0.3, 1), up: new THREE.Vector3(0, 1, 0), field: 0.26 }; } },
+      view: () => { const t = recPose(1).p.clone().lerp(recPose(3).p, 0.5); return { target: blockOf(t).add(new THREE.Vector3(0, 0, 0)), dir: new THREE.Vector3(0.35, -0.3, 1), up: new THREE.Vector3(0, 1, 0), field: 0.26 }; } },
     { scene: 'block', title: 'The receptor up close', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 0, rec: 2,
       body: `Four protein chains: two GluN1 (blue) and two GluN2B (gold). The lower part spans the membrane and holds the ion channel, here in its open state. Glutamate binds the two GluN2B chains and glycine the two GluN1 chains (markers drawn through the surface); both must bind before the channel opens. The top layer reaches across the cleft toward the axon.`,
       data: () => [['Structure', `${R.meta.method.toLowerCase().replace('electron microscopy', 'Cryo-electron microscopy')}, ${R.meta.resolution_A} Å, released ${R.meta.released}; ${R.meta.citation.authors[0].split(',')[0]} et al., <a href="https://doi.org/${R.meta.citation.doi}" target="_blank" rel="noopener">${R.meta.citation.journal} ${R.meta.citation.year}</a>`], ['Source', `All four chains <b class="m">Homo sapiens</b> (GluN1 UniProt ${R.subunits.A.uniprot}, GluN2B ${R.subunits.B.uniprot}), made in ${R.subunits.A.host[0]} insect cells; the flexible tails inside the cell were removed before imaging`], ['Surface', `<b class="d">Solvent-excluded surface</b> computed by us from the ${fmtN(R.atoms_protein)} protein atoms (probe 1.4 Å), <b class="d">simplified for display</b> from ${fmtN(R.surface.triangles_full)} to ${fmtN(R.surface.triangles)} triangles; lipids, water and the bound oxysterol (24S-hydroxycholesterol) are left out`], ['Checked', 'Atoms identical to an independent mmCIF reader (gemmi); the surface lies a median 0.03 nm outside the atoms and encloses every atom centre; height 17.3 nm vs 17.0 nm between the outermost atom centres'], ['Labels', 'Glutamate and glycine positions are from the model; the membrane span is <b class="d">approximate</b> (centre of the four transmembrane helices)'], ['Licence', 'PDB data: CC0']],
-      view: () => { const p = recPose(2), up = blockOf(p.n), side = new THREE.Vector3(0, 0, 1).cross(up); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.0085))).addScaledVector(side, wide() ? 0.009 : 0).addScaledVector(up, wide() ? 0 : -0.009), dir: new THREE.Vector3(0, 0, 1).addScaledVector(side, 0.55).addScaledVector(up, 0.25), up, field: wide() ? 0.026 : 0.032 }; } },
+      view: () => { const p = recPose(2), up = blockOf(p.n), side = new THREE.Vector3(0, 0, 1).cross(up); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.0085))).addScaledVector(up, 0), dir: new THREE.Vector3(0, 0, 1).addScaledVector(side, 0.55).addScaledVector(up, 0.25), up, field: 0.026 }; } },
     { scene: 'block', title: 'Model: where it would sit', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 1, rec: 3,
       body: `<b style="color:var(--warn)">Model, not a measurement.</b> The same receptor drawn in the spine's membrane at this synapse, facing the axon, to show the sizes together: the receptor is ${R.size_nm.mesh[2].toFixed(0)} nm tall, and the two cells' outlines are ${R.membrane.gap_to_axon_nm} nm apart here (machine segmentation, 8 nm pixels). The electron microscope cannot see single receptors, so where along the membrane it sits, and how many there are, is not known from these data.`,
       data: [['Membrane', 'Where the neuron\'s outline crosses the line from the annotation\'s post point to its pre point, in the centre section (8 nm pixels)'], ['Placement', '<b class="d">Chosen by us</b>: channel centre on that membrane point, pointing at the axon; its turn about that axis is arbitrary'], ['Molecule', `PDB ${R.meta.id}, purified human protein (not from this tissue)`], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
-      view: () => { const p = recPose(3); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.01))).add(new THREE.Vector3(wide() ? -0.05 : 0, wide() ? 0 : -0.035, 0)), dir: new THREE.Vector3(0, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 0.1 }; } },
+      view: () => { const p = recPose(3); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.01))).add(new THREE.Vector3(0, 0, 0)), dir: new THREE.Vector3(0, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 0.1 }; } },
   ];
-  $('stepAll').textContent = STEPS.length;
+  // Headline, one line and a kicker per step (the full caption and data go in "How we know")
+  const HEADS = [
+    ['Whole brain', 'One human brain.', 'BigBrain: a real brain, cut into 7,404 sections and rebuilt in 3D. Orange marks the middle temporal gyrus.'],
+    ['Temporal lobe', 'Where we are going.', 'The front of the middle temporal gyrus, marked on both sides: the H01 paper does not say which hemisphere.'],
+    ['One section', 'One real slice.', 'A 20 µm section of this brain, shown where it was cut. Dark bands are cortex; pale regions are white matter.'],
+    ['20 µm pixels', 'Layers, just visible.', 'Full resolution. Each pixel is about one cell body wide, and the cortex shows its bands.'],
+    ['Cortex', 'The size of the next sample.', 'To see cells and synapses we need an electron microscope, and a different person.'],
+    null,
+    ['H01 · electron microscopy', 'Every cell body.', `${fmtN(C.count)} cells, each drawn at its measured position, through all six layers.`],
+    ['Layers', 'Six layers.', 'Colour is each cell\'s layer, from the layer map the authors drew.'],
+    ['Vessels', 'Capillaries between cells.', 'Blood vessels traced through the volume, threading between the cell bodies of layers 2 and 3.'],
+    ['One neuron', 'One neuron, traced by hand.', 'A layer 3 pyramidal cell, one of the 104 the authors proofread.'],
+    ['Synapses', `${fmtN(N.inputs.n + N.outputs.n)} synapses.`, 'Orange excitatory, blue inhibitory, as classified by machine. Near the cell body, almost every input is inhibitory.'],
+    ['One dendrite', 'Along one dendrite.', 'Each dot marks where the microscope shows a synapse onto this cell.'],
+    ['One synapse', 'Into the microscope.', 'A real 4 nm electron micrograph, placed where it was imaged, cutting through one spine.'],
+    ['4 nm pixels', 'A synapse.', 'Green: this neuron\'s spine. Magenta: the axon that contacts it, full of vesicles. Both outlines are machine segmentation.'],
+    null,
+    ['Molecule', 'One receptor, true size.', `A human glutamate receptor, ${R.size_nm.mesh[2].toFixed(0)} nm tall, beside the synapse for scale. <b class="warn">It was not imaged in this tissue.</b>`],
+    [`PDB ${R.meta.id} · ${R.meta.resolution_A} Å`, 'Four chains, one channel.', 'GluN1 in blue, GluN2B in gold. Glutamate and glycine must both bind before the channel opens.'],
+    ['<span class="warn">Model</span>', 'Where it would sit.', '<b class="warn">A model, not a measurement:</b> the receptor drawn in this spine\'s membrane, facing the axon.'],
+  ];
+  STEPS.forEach((st, i) => { if (HEADS[i]) [st.kick, st.head, st.line] = HEADS[i]; });
+}
+
+/* ---------- the story: one beat per step, scrolled past the pinned stage ---------- */
+function buildBeats() {
+  const B = $('beats'), rail = $('rail');
+  STEPS.forEach((st, i) => {
+    const sec = document.createElement('section'); sec.className = 'beat' + (st.card ? ' card' : ''); sec.dataset.i = i; sec.id = `step-${i + 1}`;
+    const n = `<span class="n">${String(i + 1).padStart(2, '0')}</span>`;
+    sec.innerHTML = st.card
+      ? `<div class="copy"><div class="kick jump">${n}Specimen jump</div><h2>${st.card.h}.</h2>
+          <div class="pair"><div><h3>${st.card.at}</h3><p>${st.card.a}</p></div><div><h3>${st.card.bt}</h3><p>${st.card.b}</p></div></div>
+          <p class="why">${st.card.why}</p></div>`
+      : `<div class="copy"><div class="kick">${n}${st.kick}</div><h2>${st.head}</h2><p class="line">${st.line}</p><div class="slot"></div><button class="how">How we know →</button></div>`;
+    sec.querySelector('.how')?.addEventListener('click', () => openSheet(i));
+    B.appendChild(sec);
+    const d = document.createElement('button'); d.className = st.card ? 'jump' : ''; d.title = `${i + 1}. ${st.card ? 'Specimen jump' : st.title}`; d.setAttribute('aria-label', d.title);
+    d.onclick = () => goStep(i); rail.appendChild(d);
+  });
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) show(+e.target.dataset.i); }, { rootMargin: '-50% 0px -50% 0px' });
+  B.querySelectorAll('.beat').forEach((b) => io.observe(b));
+}
+function goStep(i, smooth = true) { const el = $(`step-${Math.max(0, Math.min(STEPS.length - 1, i)) + 1}`); el?.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'center' }); }
+function openSheet(i) {
+  const st = STEPS[i]; $('sheetTitle').textContent = st.title; $('sheetBody').innerHTML = st.body;
+  $('sheetData').innerHTML = (typeof st.data === 'function' ? st.data() : st.data).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('sources').classList.add('hidden'); $('sheet').classList.remove('hidden'); $('sheet').scrollTop = 0;
 }
 
 function setVis(st) {
@@ -317,43 +364,46 @@ function setActive(key) {
 
 async function show(i) {
   if (i < 0 || i >= STEPS.length) return;
+  if (i === step) return;
   const prev = step; step = i; const st = STEPS[i];
-  $('stepNo').textContent = i + 1; $('capTitle').textContent = st.title; $('capBody').innerHTML = st.body;
-  const fill = () => { $('capData').innerHTML = (typeof st.data === 'function' ? st.data() : st.data).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(''); }; fill();
-  $('back').disabled = i === 0; $('next').disabled = i === STEPS.length - 1;
-  $('next').textContent = st.card ? st.card.next : 'Next';
-  $('card').classList.toggle('hidden', !st.card); document.body.classList.toggle('carding', !!st.card);
-  if (st.card) for (const [id, k] of [['cardTitle', 'h'], ['cardAT', 'at'], ['cardBT', 'bt'], ['cardA', 'a'], ['cardB', 'b'], ['cardWhy', 'why']]) $(id).textContent = st.card[k];
+  document.querySelectorAll('.beat').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
+  $('rail').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
+  document.body.classList.toggle('carding', !!st.card);
+  const slot = document.querySelector(`.beat[data-i="${i}"] .slot`); if (slot && st.em) slot.appendChild($('zctl'));
+  if (!$('sheet').classList.contains('hidden')) openSheet(i);
   if (st.card?.keep) { // the previous view waits behind the card
-    const p = STEPS[i - 1]; await ensureSynapse(); setActive('block'); setVis(p); goTo('block', p.view(), 0); return;
+    const p = STEPS[i - 1]; await ensureSynapse(); if (step !== i) return; setActive('block'); setVis(p); goTo('block', p.view(), 0); booted(); return;
   }
   if (st.card) {
-    await ensureBlock();
+    await ensureBlock(); if (step !== i) return;
     // the block, at the same field as the last section view, waits behind the card
     const last = STEPS[i - 1].view(), f = last.field * 1000;
     goTo('block', { target: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: f }, 0);
-    setActive('block'); setVis({ cells: 1, vessels: 1 });
+    setActive('block'); setVis({ cells: 1, vessels: 1 }); booted();
     return;
   }
   if (st.scene === 'block') await ensureBlock();
   if (st.neuron) {
     if (!neuron.mesh) { $('loading').textContent = 'Loading the neuron from the H01 bucket…'; $('loading').classList.remove('hidden'); }
-    await ensureNeuron(); $('loading').classList.add('hidden');
+    await ensureNeuron(); $('loading').classList.add('hidden'); if (step !== i) return;
   }
   else if (st.scene === 'block') ensureNeuron().catch(() => {}); // prefetch the next level (mesh streams from the H01 bucket)
   if (st.em) {
     if (!syn.plane) { $('loading').textContent = 'Loading the electron micrographs…'; $('loading').classList.remove('hidden'); }
-    await ensureSynapse(); $('loading').classList.add('hidden'); if (step === i) fill();
+    await ensureSynapse(); $('loading').classList.add('hidden'); if (step !== i) return;
   } else if (st.neuron) ensureSynapse().catch(() => {}); // prefetch
-  if (st.rec) await ensureReceptor(); else if (st.em) ensureReceptor().catch(() => {});
+  if (st.rec) { await ensureReceptor(); if (step !== i) return; } else if (st.em) ensureReceptor().catch(() => {});
+  if (st.scene === 'block') { await ensureBlock(); if (step !== i) return; }
   setActive(st.scene); setVis(st);
-  goTo(st.scene, st.view(), prev === -1 ? 0 : (STEPS[prev]?.scene !== st.scene && !STEPS[prev]?.card ? 0 : 1800));
+  const first = document.body.classList.contains('booting');
+  goTo(st.scene, st.view(), prev === -1 || first ? 0 : (STEPS[prev]?.scene !== st.scene && !STEPS[prev]?.card ? 0 : 1800));
+  booted();
 }
+const booted = () => document.body.classList.remove('booting'); // the stage stays hidden until the first step is in place
 
 /* ---------- level 2-3: one neuron and its synapses ---------- */
 const neuron = {};
 // a point in H01 µm (dataset axes) -> the block scene (centred and rotated with the block group)
-const wide = () => S.block.camera.aspect > 1.2; // room to move the subject clear of the caption
 function nPos(p) { const c = block.ctr; return new THREE.Vector3(p[0] - c[0], p[1] - c[1], p[2] - c[2]).applyEuler(block.group.rotation); }
 let neuronReady = null;
 function ensureNeuron() {
@@ -433,7 +483,7 @@ function ensureSynapse() {
       const P = new Float32Array(cm.pos.length); for (let i = 0; i < P.length; i++) P[i] = cm.pos[i] / 1000 - c[i % 3];
       const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(P, 3)); dg.setIndex(new THREE.BufferAttribute(cm.tri, 1)); dg.computeVertexNormals();
       syn.detail = new THREE.Mesh(dg, neuron.mat); neuron.group.add(syn.detail); Y.detailTris = cm.triangles;
-      if (STEPS[step]) setVis(STEPS[step]); if (STEPS[step]?.detail) $('capData').innerHTML = STEPS[step].data().map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+      if (STEPS[step]) setVis(STEPS[step]); if (STEPS[step]?.detail && !$('sheet').classList.contains('hidden')) openSheet(step);
     }).catch((e) => console.warn('fine mesh', e));
     setSlice(0);
     const sl = $('zSlider'); sl.min = ks[0]; sl.max = ks[nS - 1]; sl.oninput = () => setSlice(+sl.value);
@@ -513,7 +563,10 @@ function ensureBlock() {
 /* ---------- loop ---------- */
 function resize() {
   for (const s of Object.values(S)) {
-    const w = s.el.clientWidth, h = s.el.clientHeight; s.r.setSize(w, h); s.camera.aspect = w / h; s.camera.updateProjectionMatrix();
+    const w = s.el.clientWidth, h = s.el.clientHeight; s.r.setSize(w, h); s.camera.aspect = w / h;
+    // wide screens: the words sit on the left, so the picture's centre moves right (a shifted view, not a moved camera)
+    if (w > 700 && w / h > 1 && !document.body.classList.contains('noui')) s.camera.setViewOffset(w, h, -0.16 * w, 0, w, h); else s.camera.clearViewOffset();
+    s.camera.updateProjectionMatrix();
   }
   if (brain.mtgMat) brain.mtgMat.resolution.set(S.brain.el.clientWidth, S.brain.el.clientHeight);
 }
@@ -571,14 +624,24 @@ async function main() {
   const [buf, ov, t80, t20] = await Promise.all([bin(M.brain.file), fetch(D + M.overlay.file).then((r) => r.json()), tex(D + 'section80.jpg'), tex(D + 'section20.jpg')]);
   OV = ov; buildBrain(buf, t80, t20); resize(); defineSteps();
   $('loading').classList.add('hidden');
-  $('next').onclick = () => show(step + 1); $('back').onclick = () => show(step - 1);
-  addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight') show(step + 1); if (e.key === 'ArrowLeft') show(step - 1);
+  // scrolling drives the story, so the wheel does not zoom; on touch screens the stage does not take the finger either
+  for (const s of Object.values(S)) { s.controls.enableZoom = false; if (matchMedia('(pointer: coarse)').matches) { s.controls.enabled = false; s.r.domElement.style.touchAction = 'pan-y'; } }
+  $('sheetClose').onclick = () => $('sheet').classList.add('hidden');
+  $('srcBtn').onclick = () => { $('sheet').classList.add('hidden'); $('sources').classList.toggle('hidden'); };
+  $('srcClose').onclick = () => $('sources').classList.add('hidden');
+  addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'Escape') { $('sheet').classList.add('hidden'); $('sources').classList.add('hidden'); }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goStep(step + 1); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goStep(step - 1); }
     if (syn.plane && STEPS[step]?.em && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const v = +$('zSlider').value + (e.key === 'ArrowUp' ? 1 : -1); setSlice(Math.max(Y.em.slices[0], Math.min(Y.em.slices.at(-1), v))); } });
-  if (matchMedia('(max-width: 700px)').matches) $('capMore').open = false;
-  if (new URLSearchParams(location.search).has('noui')) { document.body.classList.add('noui'); resize(); } // for figures
-  const want = +(new URLSearchParams(location.search).get('step') || 1) - 1;
+  const q = new URLSearchParams(location.search), noui = q.has('noui');
+  if (noui) { document.body.classList.add('noui'); resize(); } // for figures
+  const want = Math.max(0, Math.min(STEPS.length - 1, +(q.get('step') || (location.hash.match(/step-(\d+)/) || [])[1] || 1) - 1));
   frame(); // render while the first step's data loads
-  await show(Math.max(0, Math.min(STEPS.length - 1, want)));
+  if (noui) { await show(want); return; }
+  history.scrollRestoration = 'manual';
+  buildBeats();
+  if (want > 0) goStep(want, false); else show(0);
   if (want < 5) ensureBlock(); // prefetch the next level in the background
 }
 main().catch((e) => { $('loading').textContent = 'Could not load the data: ' + e.message; console.error(e); });

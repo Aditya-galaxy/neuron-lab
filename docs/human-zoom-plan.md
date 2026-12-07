@@ -52,7 +52,7 @@ shows it beside the cleft at the same scale. An optional "in place" view would b
 
 ## Milestones
 
-**Status 2026-12-07: milestone 4 shipped** (receptor PDB 9OOR, human NMDA, beside the synapse, close-up, and a labelled Model view; milestones 2 and 3, the neuron with its synapses and one synapse at 4 nm, shipped the same day; checks in the README). Molecule decision: no full-length human AMPA receptor exists in the PDB, so a human NMDA receptor (also at excitatory spine synapses) replaced it. Milestone 1 shipped 2026-12-06 (https://neuronlab.web.app/zoom). Decisions made on the way:
+**Status 2026-12-07: milestone 5 shipped** (polish: `/zoom` rebuilt as an Apple-style scroll story with How we know and Sources panels, plus a homepage hero made from zoom frames). Milestone 4 shipped earlier that day (receptor PDB 9OOR, human NMDA, beside the synapse, close-up, and a labelled Model view; milestones 2 and 3, the neuron with its synapses and one synapse at 4 nm, shipped the same day; checks in the README). Molecule decision: no full-length human AMPA receptor exists in the PDB, so a human NMDA receptor (also at excitatory spine synapses) replaced it. Milestone 1 shipped 2026-12-06 (https://neuronlab.web.app/zoom). Decisions made on the way:
 - BigBrain licence confirmed: CC BY-NC-SA 4.0 (License.txt in the release). Derived files carry the same licence;
   the non-commercial clause matters if the site is ever sold.
 - The H01 paper does not state which hemisphere, so the atlas region is marked on both.
