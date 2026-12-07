@@ -146,7 +146,7 @@ export async function openPrecomputed(url, onBytes = () => {}) {
     return { lo, sz, data };
   }
 
-  async function loadChannel(L, c) {
+  async function loadChannel(L, c, conc = 12) {
     const lv = levels[L], s = lv.s, b = lv.box, [Z, Y, X] = [lv.shape[2], lv.shape[3], lv.shape[4]], out = new TYPED[dtype](Z * Y * X);
     const g0 = b.map(([lo], d) => Math.floor((lo - s.off[d]) / s.cs[d])), g1 = b.map(([, hi], d) => Math.floor((hi - 1 - s.off[d]) / s.cs[d]));
     const todo = []; for (let z = g0[2]; z <= g1[2]; z++) for (let y = g0[1]; y <= g1[1]; y++) for (let x = g0[0]; x <= g1[0]; x++) todo.push([x, y, z]);
@@ -164,7 +164,7 @@ export async function openPrecomputed(url, onBytes = () => {}) {
           }
       }
     };
-    await Promise.all(Array.from({ length: 12 }, work));
+    await Promise.all(Array.from({ length: conc }, work));
     return out;
   }
 
@@ -174,7 +174,7 @@ export async function openPrecomputed(url, onBytes = () => {}) {
     axes: [{ name: 't' }, { name: 'c' }, { name: 'z', unit: 'micrometer' }, { name: 'y', unit: 'micrometer' }, { name: 'x', unit: 'micrometer' }],
     idx: { t: 0, c: 1, z: 2, y: 3, x: 4 }, levels, nC: nc, nT: 1, unitKnown: true, zUnknown: false, umPerUnit: { x: 1, y: 1, z: 1 },
     channels: Array.from({ length: nc }, (_, c) => ({ label: nc > 1 ? `Channel ${c + 1}` : name.split('/').pop() || 'image', color: COLORS[c % COLORS.length], window: null, visible: c < 4 })),
-    loadChannel: (L, c) => loadChannel(L, c),
+    loadChannel: (L, c, conc) => loadChannel(L, c, conc),
     // regions are in µm (x, y, z); full extent is the whole volume
     fullRegion: () => ({ min: [...full.min], max: [...full.max] }), getRegion: () => ({ min: [...region.min], max: [...region.max] }),
     setRegion(r) { region = { min: r.min.map((v, d) => Math.max(full.min[d], v)), max: r.max.map((v, d) => Math.min(full.max[d], v)) }; rebuild(); },
@@ -223,7 +223,7 @@ export async function openSegmentation(url, onBytes = () => {}) {
   /** Labels for an image grid geo = {shape [Z,Y,X], voxel [z,y,x] µm, origin [z,y,x] µm (voxel corner)}: the coarsest
    *  segmentation scale at least as fine as the grid, sampled at each image voxel's centre (nearest neighbour; exact when
    *  the grids coincide). Returns compact labels (0 = background) and the dataset's ids for them. */
-  async function labelsFor(geo, progress = () => {}) {
+  async function labelsFor(geo, progress = () => {}, conc = 12) {
     const vx = [geo.voxel[2], geo.voxel[1], geo.voxel[0]], o = [geo.origin[2], geo.origin[1], geo.origin[0]], n = [geo.shape[2], geo.shape[1], geo.shape[0]];
     const fine = scales.filter((s) => s.res.every((r, d) => r <= vx[d] * 1.001 || n[d] === 1));
     const s = fine.length ? fine[fine.length - 1] : scales[0];
@@ -255,7 +255,7 @@ export async function openSegmentation(url, onBytes = () => {}) {
           }
       }
     };
-    await Promise.all(Array.from({ length: 12 }, work));
+    await Promise.all(Array.from({ length: conc }, work));
     // sample at image voxel centres
     // index into the label box per image voxel, -1 where the segmentation has no data (background)
     const ix = [0, 1, 2].map((d) => Int32Array.from({ length: n[d] }, (_, i) => { const v = Math.floor((o[d] + (i + 0.5) * vx[d]) / s.res[d] + 1e-9) - box[d][0]; return v >= 0 && v < BX[d] ? v : -1; }));
@@ -272,6 +272,16 @@ export async function openSegmentation(url, onBytes = () => {}) {
     return { labels, ids, scale: s.key, res: s.res, resampled: !same };
   }
   return { name, url: F.url, info, scales, labelsFor, hasMeshes: !!info.mesh, _test: { decodeCompressedSeg } };
+}
+
+// ---- annotations (neuroglancer_annotations_v1): the sharded by_id index; returns the raw single-annotation bytes ----
+export async function openAnnotationIndex(url, onBytes = () => {}) {
+  const F = fetcher(url);
+  const b = await get(F, 'info', null, onBytes); if (!b) throw new Error('No annotation info at this address.');
+  const info = JSON.parse(new TextDecoder().decode(b));
+  if (!info.by_id?.sharding) throw new Error('Only a sharded by_id index is supported.');
+  const read = shardReader(F, info.by_id.key, info.by_id.sharding, onBytes);
+  return { info, get: (id) => read(BigInt(id)) };
 }
 
 // ---- meshes: neuroglancer_multilod_draco (sharded) ----

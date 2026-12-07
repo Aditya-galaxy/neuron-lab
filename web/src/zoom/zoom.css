@@ -41,6 +41,13 @@ body.carding #scale, body.carding #labels { opacity: 0; }
 #zctl { display: flex; align-items: center; gap: 12px; margin: -6px 0 20px; font-size: 13px; color: var(--dim); max-width: 380px; }
 #zctl input { flex: 1; accent-color: var(--accent); } #zVal { min-width: 92px; text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
 
+/* explore */
+.ex .exInfo { font-size: 14.5px; line-height: 1.5; color: #dfe1e5; margin: 0 0 6px; } .ex .exInfo:empty { display: none; }
+.ex .exStatus { font-size: 13px; color: var(--dim); margin: 0 0 12px; min-height: 1em; }
+.ex .exBtns { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+#pick { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fff; border-radius: 50%; opacity: 0; box-shadow: 0 0 6px #000; transition: opacity .3s; }
+body.story #stageBlock canvas { cursor: crosshair; }
+
 /* progress rail */
 #rail { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 5; display: flex; flex-direction: column; gap: 9px; }
 #rail button { width: 7px; height: 7px; border-radius: 50%; border: 0; padding: 0; background: rgba(255,255,255,.28); cursor: pointer; transition: transform .3s, background .3s; }

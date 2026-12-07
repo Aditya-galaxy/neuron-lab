@@ -2,6 +2,7 @@
 // and a glutamate receptor molecule from the PDB (shown beside the synapse; the in-place view is labelled Model).
 // Two scenes in their own units (brain in mm, H01 block in µm), each with its own renderer, cross-faded at the
 // specimen jump. Everything drawn is measured data built by scripts/build_zoom_m1.py; display choices are captioned.
+import { loadLive, open as openLive0 } from './live.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -18,7 +19,7 @@ const WHOLE_BRAIN_MM = 150; // reference width for the "× zoom" readout
 
 let M, OV, N, Y, R, Yi, Ri; // N: the neuron and its synapses (m2.json); Y / Yi: the excitatory (m3) and inhibitory (m6) synapse at 4 nm; R / Ri: their receptors (m4, m6r)
 const SYD = {}, RD = {}; // by key: exc / inh synapses, nmda / gaba receptors
-const curSy = () => STEPS[step]?.sy || 'exc';
+const curSy = () => (explore.open ? 'live' : STEPS[step]?.sy || 'exc');
 const S = {}; // per-scene: renderer, scene, camera, controls, el
 let active = 'brain', step = -1, anim = null;
 
@@ -308,6 +309,11 @@ function defineSteps() {
       body: `<b style="color:var(--warn)">Model, not a measurement.</b> The same receptor drawn in the cell body's membrane at this synapse, facing the axon ending: ${Ri.size_nm.mesh[2].toFixed(0)} nm tall, where the two cells' outlines are ${Ri.membrane.gap_to_axon_nm} nm apart (machine segmentation, 8 nm pixels). Where along the membrane it sits, and how many there are, is not known from these data.`,
       data: [['Membrane', 'Where the neuron\'s outline crosses the line from the annotation\'s post point to its pre point, in the centre section (8 nm pixels)'], ['Placement', '<b class="d">Chosen by us</b>: pore centre on that membrane point, pointing at the axon ending; its turn about that axis is arbitrary'], ['Molecule', `PDB ${Ri.meta.id}, purified human protein (not from this tissue)`], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
       view: () => { const p = recPose(3, 'gaba'); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.007))), dir: new THREE.Vector3(0, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 0.08 }; } },
+    // ---- milestone 7: explore ----
+    { scene: 'block', explore: true, title: 'Explore: open any synapse', cells: 0.08, vessels: 0, neuron: 1, syn: 1,
+      body: `Your turn. Every dot is one of this neuron's ${fmtN(N.inputs.n + N.outputs.n)} synapses (orange excitatory and blue inhibitory inputs, white outputs). Click or tap one to open it at 4 nm (it takes 5–30 seconds): your browser reads the electron micrographs and both segmentations straight from the public H01 data, the same way the two synapses above were made. These are not picked by us, so some will be unclear: seen edge-on, cut at a slant, or with a missing or wrong automatic outline.`,
+      data: [['Read', 'Live from the H01 bucket (4nm_raw, proofread_104, c3), a few megabytes per synapse, by the same reader as this site\'s Viewer'], ['Crop', '2.56 µm square at 4 nm pixels, 9 sections of 33 nm, centred between the annotation\'s two points, as for the two synapses above'], ['Outlines', 'Green: the proofread neuron. Magenta: the partner cell\'s segment in the automatic segmentation (c3), as named by the synapse annotation itself (read from its index in the bucket). <b class="d">Machine segmentation</b>: a c3 segment can be only a piece of the partner cell'], ['Checked', 'Opening the two shipped synapses here gives exactly the same pixels as the Python build (0 of 3,686,400 image pixels and 0 of 921,600 label pixels differ, for each) and the same partner cells. Each annotation\'s points are checked against the synapse list before it is drawn'], ['Type', '<b class="d">Machine-classified</b> by the H01 team'], LIC_H01],
+      view: () => ({ target: nPos(N.soma.centroid_um).add(new THREE.Vector3(0, 40, 0)), dir: new THREE.Vector3(0.2, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 420 }) },
   ];
   // Headline, one line and a kicker per step (the full caption and data go in "How we know")
   const HEADS = [
@@ -335,6 +341,7 @@ function defineSteps() {
     ['Molecule', 'A second receptor, true size.', `A human GABA-A receptor, ${Ri.size_nm.mesh[2].toFixed(0)} nm tall, beside the synapse. <b class="warn">It was not imaged in this tissue.</b>`],
     [`PDB ${Ri.meta.id} · ${Ri.meta.resolution_A} Å`, 'Five chains, one pore.', 'α1 blue, β2 gold, γ2 lilac. GABA binds at two sites; the pore then lets chloride in.'],
     ['<span class="warn">Model</span>', 'Where it would sit.', '<b class="warn">A model, not a measurement:</b> the receptor drawn in the cell body\'s membrane, facing the axon ending.'],
+    ['Your turn', 'Open any synapse.', 'Click or tap any dot to see that synapse at 4 nm, read live from the H01 data in your browser (5–30 s).'],
   ];
   STEPS.forEach((st, i) => { if (HEADS[i]) [st.kick, st.head, st.line] = HEADS[i]; });
 }
@@ -349,7 +356,9 @@ function buildBeats() {
       ? `<div class="copy"><div class="kick jump">${n}Specimen jump</div><h2>${st.card.h}.</h2>
           <div class="pair"><div><h3>${st.card.at}</h3><p>${st.card.a}</p></div><div><h3>${st.card.bt}</h3><p>${st.card.b}</p></div></div>
           <p class="why">${st.card.why}</p></div>`
-      : `<div class="copy"><div class="kick">${n}${st.kick}</div><h2>${st.head}</h2><p class="line">${st.line}</p><div class="slot"></div><button class="how">How we know →</button></div>`;
+      : `<div class="copy"><div class="kick">${n}${st.kick}</div><h2>${st.head}</h2><p class="line">${st.line}</p><div class="slot"></div>${st.explore ? '<div class="ex"><p class="exInfo"></p><p class="exStatus"></p><div class="exBtns"><button class="ghost" data-a="rand">Open a random synapse</button><button class="ghost hidden" data-a="back">← Back to the neuron</button></div></div>' : ''}<button class="how">How we know →</button></div>`;
+    sec.querySelector('[data-a="rand"]')?.addEventListener('click', () => { if (!explore.open) openLive(Math.floor(Math.random() * (N.inputs.n + N.outputs.n))); });
+    sec.querySelector('[data-a="back"]')?.addEventListener('click', () => closeLive());
     sec.querySelector('.how')?.addEventListener('click', () => openSheet(i));
     B.appendChild(sec);
     const d = document.createElement('button'); d.className = st.card ? 'jump' : ''; d.title = `${i + 1}. ${st.card ? 'Specimen jump' : st.title}`; d.setAttribute('aria-label', d.title);
@@ -404,6 +413,8 @@ async function show(i) {
   if (i < 0 || i >= STEPS.length) return;
   if (i === step) return;
   const prev = step; step = i; const st = STEPS[i];
+  if (explore.open && !st.explore) { explore.open = false; exUI.reset(); }
+  if (st.explore) { ensureExplore(); openLive0().catch(() => {}); exUI.reset(); } // open the three H01 layers early
   document.querySelectorAll('.beat').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
   $('rail').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
   document.body.classList.toggle('carding', !!st.card);
@@ -483,7 +494,7 @@ function ensureNeuron() {
 /* ---------- level 4: one synapse at 4 nm ---------- */
 // The EM slices are a textured square at their measured place in the block (H01 µm): x, y from the crop's pixel grid,
 // z at the middle of the section. Outlines are drawn in the shader from the 8 nm label masks (bit 1 neuron, bit 2 axon).
-const syns = { exc: {}, inh: {} }, DET = 6; // DET: µm half-width of the fine-mesh patch
+const syns = { exc: {}, inh: {}, live: {} }, DET = 6; // DET: µm half-width of the fine-mesh patch
 const SYN_LABELS = { exc: [['This neuron', 'spine head', 1], ['Axon ending', 'full of vesicles', 2]], inh: [['This neuron', 'cell body', 1], ['Axon ending', 'full of vesicles', 2]] };
 function ensureSynapse(key = 'exc') {
   key ||= 'exc'; const syn = syns[key], Y = SYD[key];
@@ -495,6 +506,22 @@ function ensureSynapse(key = 'exc') {
     for (const t of ems) { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; }
     const masks = ks.map((_, i) => { const t = new THREE.DataTexture(mbuf.subarray(i * mw * mh, (i + 1) * mw * mh), mw, mh, THREE.RedFormat, THREE.UnsignedByteType);
       t.magFilter = t.minFilter = THREE.NearestFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; });
+    buildSynView(syn, Y, ems, masks, SYN_LABELS[key]);
+    // the neuron's finest mesh level (0), only the fragments within DET µm of the synapse, for the close view
+    const lo = Y.mid.map((v) => (v - DET) * 1000), hi = Y.mid.map((v) => (v + DET) * 1000);
+    ensureNeuron().then(() => loadCellMesh(neuron.Ms, neuron.man, 0, () => {}, [lo, hi])).then((cm) => { // not awaited: the section shows first
+      const P = new Float32Array(cm.pos.length); for (let i = 0; i < P.length; i++) P[i] = cm.pos[i] / 1000 - c[i % 3];
+      const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(P, 3)); dg.setIndex(new THREE.BufferAttribute(cm.tri, 1)); dg.computeVertexNormals();
+      syn.detail = new THREE.Mesh(dg, neuron.mat); neuron.group.add(syn.detail); Y.detailTris = cm.triangles;
+      if (STEPS[step]) setVis(STEPS[step]); if (STEPS[step]?.detail && !$('sheet').classList.contains('hidden')) openSheet(step);
+    }).catch((e) => console.warn('fine mesh', e));
+    setSlice(0, key);
+  })();
+  return syn.ready;
+}
+// the textured section with outlines (shader on the 8 nm label masks: bit 1 the neuron, bit 2 the partner) and its labels
+function buildSynView(syn, Y, ems, masks, labelSpec) {
+    const E = Y.em, nS = E.slices.length, [mw, mh] = [Y.mask.size_px[0], Y.mask.size_px[1]];
     syn.ems = ems; syn.masks = masks;
     syn.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
       uniforms: { em: { value: ems[nS >> 1] }, mk: { value: masks[nS >> 1] }, px: { value: new THREE.Vector2(1 / mw, 1 / mh) }, outl: { value: 0 } },
@@ -514,20 +541,9 @@ function ensureSynapse(key = 'exc') {
     syn.plane = new THREE.Mesh(geo, syn.mat); syn.plane.renderOrder = 2; syn.plane.visible = false;
     syn.plane.position.set(o[0] - c[0], o[1] - c[1], 0); block.group.add(syn.plane);
     // label anchors: the centroid of each cell's pixels in the shown section
-    syn.labels = SYN_LABELS[key].map(([a, b, bit]) => {
+    syn.labels = labelSpec.map(([a, b, bit]) => {
       const el = document.createElement('div'); el.className = 'lab'; el.style.opacity = 0; el.innerHTML = `${a}<small>${b}</small>`; $('labels').appendChild(el);
       return { el, bit, p: new THREE.Vector3() }; });
-    // the neuron's finest mesh level (0), only the fragments within DET µm of the synapse, for the close view
-    const lo = Y.mid.map((v) => (v - DET) * 1000), hi = Y.mid.map((v) => (v + DET) * 1000);
-    ensureNeuron().then(() => loadCellMesh(neuron.Ms, neuron.man, 0, () => {}, [lo, hi])).then((cm) => { // not awaited: the section shows first
-      const P = new Float32Array(cm.pos.length); for (let i = 0; i < P.length; i++) P[i] = cm.pos[i] / 1000 - c[i % 3];
-      const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(P, 3)); dg.setIndex(new THREE.BufferAttribute(cm.tri, 1)); dg.computeVertexNormals();
-      syn.detail = new THREE.Mesh(dg, neuron.mat); neuron.group.add(syn.detail); Y.detailTris = cm.triangles;
-      if (STEPS[step]) setVis(STEPS[step]); if (STEPS[step]?.detail && !$('sheet').classList.contains('hidden')) openSheet(step);
-    }).catch((e) => console.warn('fine mesh', e));
-    setSlice(0, key);
-  })();
-  return syn.ready;
 }
 function setSlice(k, key = curSy()) {
   const syn = syns[key], Y = SYD[key]; if (!syn.mat) return;
@@ -606,6 +622,68 @@ function ensureBlock() {
   return blockReady;
 }
 
+/* ---------- milestone 7: explore any synapse at 4 nm, read live from H01 ---------- */
+const explore = { open: false, sel: -1, busy: false, down: null };
+let EX = null, EXA = null; // EXA: BigUint64Array [n], each synapse's c3 annotation id. EX: Float32Array [n, 6]: this neuron's point, the partner's point (8, 8, 33 nm units); inputs, then outputs
+async function ensureExplore() { if (!EX) [EX, EXA] = await Promise.all([fetch(D + 'explore.bin').then((r) => r.arrayBuffer()).then((b) => new Float32Array(b)), fetch(D + 'explore_ann.bin').then((r) => r.arrayBuffer()).then((b) => new BigUint64Array(b))]); }
+function synInfo(i) {
+  const nin = N.inputs.n, input = i < nin, j = input ? i : i - nin, t = (input ? N.inputs.type : N.outputs.type)[j];
+  const p = (input ? N.inputs.pos : N.outputs.pos).slice(3 * j, 3 * j + 3), so = N.soma.centroid_um;
+  return { input, j, n: input ? nin : N.outputs.n, type: { 0: 'not matched', 1: 'inhibitory', 2: 'excitatory' }[t], dist: Math.round(Math.hypot(p[0] - so[0], p[1] - so[1], p[2] - so[2])) };
+}
+const beatEx = () => document.querySelector('.beat.on .ex');
+const exUI = {
+  status(t) { const b = beatEx(); if (b) b.querySelector('.exStatus').textContent = t; },
+  reset() { const b = document.querySelector('.ex'); if (!b) return; b.querySelector('.exInfo').innerHTML = ''; b.querySelector('.exStatus').textContent = '';
+    b.querySelector('[data-a="back"]').classList.add('hidden'); b.querySelector('[data-a="rand"]').textContent = 'Open a random synapse'; },
+  opened(info, L, secs) {
+    const b = beatEx(); if (!b) return;
+    const notes = [];
+    if (L.partner_segment === String(N.cell)) notes.push('The annotation names this neuron itself as the partner: either a synapse onto itself or a segmentation error.');
+    if (!L.partner_segment) notes.push('The annotation names no partner cell, so there is no magenta outline.');
+    else if (!L.partner_in_crop) notes.push('The partner cell the annotation names does not appear in these sections, so there is no magenta outline.');
+    if (L.self_nm === null) notes.push('This neuron does not appear in the annotation\'s section of the crop.');
+    else if (L.self_nm > 48) notes.push(`This neuron's annotation point lies ${L.self_nm} nm from its green outline.`);
+    if (!info.input && info.type === 'inhibitory') notes.push('The classifier calls this output inhibitory, but a pyramidal cell\'s outputs should be excitatory: likely a classifier error.');
+    b.querySelector('.exInfo').innerHTML = `<b>${info.input ? 'Input' : 'Output'} ${(info.j + 1).toLocaleString()} of ${info.n.toLocaleString()}</b> · ${info.type} (machine-classified) · ${info.dist} µm from the cell body${notes.length ? '<br><span class="warn">' + notes.join(' ') + '</span>' : ''}`;
+    b.querySelector('.exStatus').textContent = `Read live from H01 in ${secs.toFixed(1)} s. Green: this neuron. Magenta: the ${info.input ? 'axon that contacts it' : 'cell it contacts'}, segment ${L.partner_segment ?? '–'} of the automatic segmentation.`;
+    b.querySelector('[data-a="back"]').classList.remove('hidden'); b.querySelector('[data-a="rand"]').textContent = 'Another random one';
+  },
+};
+const exState = () => ({ scene: 'block', em: 2, sy: 'live', cells: 0, vessels: 0, neuron: 0, syn: 0 });
+function pickAt(x, y) { // the synapse dot nearest the pointer, within 18 px
+  const s = S.block, a = neuron.syn.geometry.attributes.position, m = neuron.syn.matrixWorld; let best = -1, bd = 18 * 18;
+  for (let i = 0; i < a.count; i++) {
+    tmp.fromBufferAttribute(a, i).applyMatrix4(m).project(s.camera); if (tmp.z > 1 || tmp.z < -1) continue;
+    const d = ((tmp.x * 0.5 + 0.5) * s.el.clientWidth - x) ** 2 + ((-tmp.y * 0.5 + 0.5) * s.el.clientHeight - y) ** 2; if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+async function openLive(i) {
+  if (explore.busy || !neuron.syn) return; explore.busy = true; explore.sel = i; const me = step, t0 = performance.now();
+  try {
+    await ensureExplore();
+    const self = Array.from(EX.subarray(i * 6, i * 6 + 3)), partner = Array.from(EX.subarray(i * 6 + 3, i * 6 + 6)), info = synInfo(i);
+    exUI.status(`Reading ${info.input ? 'input' : 'output'} ${info.j + 1} from the H01 bucket: 4 nm images and two segmentations…`);
+    const L = await loadLive(N.cell, self, partner, EXA[i], info.input, (f) => exUI.status(`Reading from the H01 bucket… ${Math.round(f * 3)} of 3 layers`));
+    if (step !== me || !STEPS[step]?.explore) return;
+    const sy = syns.live;
+    if (sy.plane) { block.group.remove(sy.plane); sy.plane.geometry.dispose(); sy.mat.dispose(); sy.ems.forEach((t) => t.dispose()); sy.masks.forEach((t) => t.dispose()); sy.labels.forEach((l) => l.el.remove()); }
+    const S4 = L.size_px[0], HM = S4 / 2, NS = L.slices.length;
+    const ems = L.ems.map((a) => { const t = new THREE.DataTexture(a, S4, S4, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; });
+    const masks = L.slices.map((_, k) => { const t = new THREE.DataTexture(L.mask.subarray(k * HM * HM, (k + 1) * HM * HM), HM, HM, THREE.RedFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.NearestFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; });
+    SYD.live = { em: { slices: L.slices, z0: L.z0, origin_um: L.origin_um, size_um: L.size_um, size_px: L.size_px }, mask: { size_px: [HM, HM, NS] }, mid: L.mid_um, ctr: L.ctr_um };
+    buildSynView(sy, SYD.live, ems, masks, info.input ? [['This neuron', 'receives here', 1], ['Partner', 'axon, automatic segment', 2]] : [['This neuron', 'its axon', 1], ['Partner', 'receiving cell, automatic', 2]]);
+    explore.open = true;
+    const slot = document.querySelector('.beat.on .slot'); if (slot) slot.appendChild($('zctl'));
+    setVis(exState()); setSlice(0, 'live');
+    exUI.opened(info, L, (performance.now() - t0) / 1000);
+    goTo('block', { target: nPos(L.ctr_um), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: 2.4 });
+  } catch (e) { exUI.status('Could not read this synapse: ' + e.message); console.error(e); }
+  finally { explore.busy = false; }
+}
+function closeLive() { if (!explore.open) return; explore.open = false; const st = STEPS[step]; setVis(st); goTo('block', st.view()); exUI.reset(); }
+
 /* ---------- loop ---------- */
 function resize() {
   for (const s of Object.values(S)) {
@@ -643,6 +721,11 @@ function frame() {
       B.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; B.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
       B.el.style.opacity = active === 'block' && on && !anim ? 1 : 0; }
   }
+  const ring = $('pick');
+  if (STEPS[step]?.explore && !explore.open && explore.sel >= 0 && neuron.syn && !anim) {
+    tmp.fromBufferAttribute(neuron.syn.geometry.attributes.position, explore.sel).applyMatrix4(neuron.syn.matrixWorld).project(s.camera);
+    ring.style.left = `${(tmp.x * 0.5 + 0.5) * s.el.clientWidth}px`; ring.style.top = `${(-tmp.y * 0.5 + 0.5) * s.el.clientHeight}px`; ring.style.opacity = explore.busy ? 1 : 0.6;
+  } else ring.style.opacity = 0;
   if (active === 'block') { // keep depth precision from the 1.5 mm slab down to a 2 µm field
     const d = s.camera.position.distanceTo(s.controls.target), n = Math.min(1, d / 100);
     if (Math.abs(s.camera.near - n) > n * 0.05) { s.camera.near = n; s.camera.far = Math.max(1e4, d * 2e3); s.camera.updateProjectionMatrix(); }
@@ -677,6 +760,13 @@ async function main() {
   // scrolling drives the story, so the wheel does not zoom; on touch screens the stage does not take the finger either
   for (const s of Object.values(S)) { s.controls.enableZoom = false; if (matchMedia('(pointer: coarse)').matches) { s.controls.enabled = false; s.r.domElement.style.touchAction = 'pan-y'; } }
   $('zSlider').oninput = () => setSlice(+$('zSlider').value);
+  const cv = S.block.r.domElement; // explore: a click (not a drag) on a synapse dot opens it
+  cv.addEventListener('pointerdown', (e) => { explore.down = [e.clientX, e.clientY]; });
+  cv.addEventListener('pointerup', (e) => {
+    const d = explore.down; explore.down = null;
+    if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 6 || !STEPS[step]?.explore || explore.open) return;
+    const r = cv.getBoundingClientRect(), i = pickAt(e.clientX - r.left, e.clientY - r.top); if (i >= 0) openLive(i);
+  });
   $('sheetClose').onclick = () => $('sheet').classList.add('hidden');
   $('srcBtn').onclick = () => { $('sheet').classList.add('hidden'); $('sources').classList.toggle('hidden'); };
   $('srcClose').onclick = () => $('sources').classList.add('hidden');
@@ -685,7 +775,7 @@ async function main() {
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goStep(step + 1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goStep(step - 1); }
     const ys = SYD[curSy()];
-    if (syns[curSy()].plane && STEPS[step]?.em && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const v = +$('zSlider').value + (e.key === 'ArrowUp' ? 1 : -1); setSlice(Math.max(ys.em.slices[0], Math.min(ys.em.slices.at(-1), v))); } });
+    if (syns[curSy()].plane && (STEPS[step]?.em || explore.open) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const v = +$('zSlider').value + (e.key === 'ArrowUp' ? 1 : -1); setSlice(Math.max(ys.em.slices[0], Math.min(ys.em.slices.at(-1), v))); } });
   const q = new URLSearchParams(location.search), noui = q.has('noui');
   if (noui) { document.body.classList.add('noui'); resize(); } // for figures
   const want = Math.max(0, Math.min(STEPS.length - 1, +(q.get('step') || (location.hash.match(/step-(\d+)/) || [])[1] || 1) - 1));

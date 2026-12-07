@@ -280,6 +280,24 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
 - Like M4, the branch has a specimen-jump card, a true-size step, a close-up and a labelled **Model** step.
 - The page code now handles any number of synapses (`syns`, keyed `exc`/`inh`) and receptors (`recs`, keyed `nmda`/`gaba`).
 
+### Explore: any synapse at 4 nm, read live (milestone 7)
+- Step 25 shows the whole neuron with all 5,444 of its synapses. Click or tap any dot, or press **Open a random
+  synapse**, to open that synapse at 4 nm. The browser reads it live from the public H01 bucket: the same 2.56 µm,
+  9-section crop as the two shipped synapses, plus both segmentations at 8 nm. A read takes about 5–30 s, through the
+  Cloud Storage JSON API, the only route a page can use: direct bucket URLs send no CORS headers.
+- Readers: the Viewer's own sharded precomputed reader with JPEG chunks (`web/src/viewer/precomputed.js`), its
+  compressed_segmentation decoder, and a new `openAnnotationIndex` for the synapse annotations' `by_id` index.
+  `web/src/zoom/live.js` builds the crop.
+- Green outline: the proofread neuron. Magenta: the partner's c3 segment, named by the annotation's own `pre`/`post`
+  relationship (read live), as in the M3 and M6 builds. The page checks that each annotation's points match the
+  synapse list, and says when the partner is missing from the crop, when the annotation names the neuron itself, or
+  when the neuron's point lies more than 48 nm from its outline (it is typically 0–24 nm: the point sits at the contact).
+- `scripts/build_zoom_explore.py` writes `explore.bin` (both points of every synapse, float32, 131 KB) and
+  `explore_ann.bin` (annotation ids, 44 KB).
+- Checked in the browser: opening synapses 1656 (M3) and 1702 (M6) live gives exactly the shipped pixels: 0 of
+  3,686,400 EM pixels and 0 of 921,600 mask pixels differ, and the partner ids are the same. This only holds with
+  numpy's round-half-to-even for the crop centre; `Math.round` moved the M6 crop by 2 px.
+
 ### Scroll story and homepage hero (milestone 5, polish)
 - `/zoom` is a scroll story: the 3D stage is pinned full-screen, and each of the 18 steps is one screen with a short
   headline and one line. Scrolling (or the rail, arrow keys, `?step=N` / `#step-N`) moves the camera. The full
