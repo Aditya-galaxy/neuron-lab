@@ -1,0 +1,176 @@
+{
+ "meta": {
+  "id": "9OOR",
+  "title": "Open state Gly/Glu/24S-HC bound hGluN1a-2B NMDAR",
+  "method": "ELECTRON MICROSCOPY",
+  "resolution_A": 3.15,
+  "released": "2025-10-29",
+  "citation": {
+   "title": "Mechanism of conductance control and neurosteroid binding in NMDA receptors.",
+   "journal": "Nature",
+   "year": 2025,
+   "doi": "10.1038/s41586-025-09695-4",
+   "authors": [
+    "Kang, H.",
+    "Steigerwald, R.",
+    "Ullman, E.Z."
+   ]
+  }
+ },
+ "subunits": {
+  "A": {
+   "name": "Glutamate receptor ionotropic, NMDA 1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Spodoptera frugiperda"
+   ],
+   "uniprot": [
+    "Q05586"
+   ]
+  },
+  "C": {
+   "name": "Glutamate receptor ionotropic, NMDA 1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Spodoptera frugiperda"
+   ],
+   "uniprot": [
+    "Q05586"
+   ]
+  },
+  "B": {
+   "name": "Glutamate receptor ionotropic, NMDA 2B",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Spodoptera frugiperda"
+   ],
+   "uniprot": [
+    "Q13224"
+   ]
+  },
+  "D": {
+   "name": "Glutamate receptor ionotropic, NMDA 2B",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "host": [
+    "Spodoptera frugiperda"
+   ],
+   "uniprot": [
+    "Q13224"
+   ]
+  }
+ },
+ "chains": [
+  "A",
+  "B",
+  "C",
+  "D"
+ ],
+ "atoms_protein": 24301,
+ "file": "m4.bin",
+ "arrays": {
+  "pos": [
+   0,
+   "float32",
+   [
+    45077,
+    3
+   ]
+  ],
+  "tri": [
+   540924,
+   "uint32",
+   [
+    90000,
+    3
+   ]
+  ],
+  "chain": [
+   1620924,
+   "uint8",
+   [
+    45077
+   ]
+  ]
+ },
+ "surface": {
+  "kind": "solvent-excluded",
+  "probe_A": 1.4,
+  "grid_A": 0.5,
+  "radii": "Bondi",
+  "triangles_full": 1504724,
+  "triangles": 90000,
+  "vertices": 45077
+ },
+ "size_nm": {
+  "mesh": [
+   13.539999961853027,
+   9.890000343322754,
+   17.31999969482422
+  ],
+  "atoms": [
+   13.17,
+   9.54,
+   16.96
+  ]
+ },
+ "ligands": {
+  "glutamate": [
+   {
+    "chain": "B",
+    "pos_nm": [
+     -0.876,
+     -2.906,
+     5.852
+    ]
+   },
+   {
+    "chain": "D",
+    "pos_nm": [
+     0.873,
+     2.902,
+     5.874
+    ]
+   }
+  ],
+  "glycine": [
+   {
+    "chain": "A",
+    "pos_nm": [
+     2.593,
+     0.42,
+     5.771
+    ]
+   },
+   {
+    "chain": "C",
+    "pos_nm": [
+     -2.578,
+     -0.388,
+     5.765
+    ]
+   }
+  ]
+ },
+ "orient": "z: centre of M1-M4 helices -> centre of amino-terminal domains; origin at the M1-M4 centre",
+ "membrane": {
+  "point_um": [
+   2954.8017,
+   1466.2245
+  ],
+  "z_um": 21.235500000000002,
+  "normal": [
+   -0.2715,
+   0.9624
+  ],
+  "gap_to_axon_nm": 66,
+  "note": "edge of the neuron mask along post -> pre in the centre section (8 nm pixels); gap = to the axon mask"
+ }
+}

@@ -1,4 +1,5 @@
-// Human zoom: a whole human brain (BigBrain) down to the cells and vessels of H01, one neuron, and one synapse at 4 nm.
+// Human zoom: a whole human brain (BigBrain) down to the cells and vessels of H01, one neuron, one synapse at 4 nm,
+// and a glutamate receptor molecule from the PDB (shown beside the synapse; the in-place view is labelled Model).
 // Two scenes in their own units (brain in mm, H01 block in µm), each with its own renderer, cross-faded at the
 // specimen jump. Everything drawn is measured data built by scripts/build_zoom_m1.py; display choices are captioned.
 import * as THREE from 'three';
@@ -15,7 +16,7 @@ const FOV = 35, TAN = Math.tan((FOV * Math.PI) / 360);
 const UNIT_NM = { brain: 1e6, block: 1e3 }; // one scene unit in nm
 const WHOLE_BRAIN_MM = 150; // reference width for the "× zoom" readout
 
-let M, OV, N, Y; // N: the neuron and its synapses (m2.json); Y: one synapse at 4 nm (m3.json)
+let M, OV, N, Y, R; // N: the neuron and its synapses (m2.json); Y: one synapse at 4 nm (m3.json); R: the receptor (m4.json)
 const S = {}; // per-scene: renderer, scene, camera, controls, el
 let active = 'brain', step = -1, anim = null;
 
@@ -223,7 +224,11 @@ function defineSteps() {
       body: 'This is about the size of the H01 sample, which spans the full depth of the cortex, from the surface down into the white matter. To see individual cells, synapses and vessels we need a different kind of data: an electron microscope, and a different person.',
       data: [['Image', 'Same 20 µm section'], LIC_BB],
       view: () => ({ target: brain.secC.clone(), dir: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, 1), field: 5 }) },
-    { card: true, title: 'Specimen jump',
+    { card: { h: 'From one person to another', at: 'Before: BigBrain', bt: 'After: H01', next: 'Continue to H01',
+        a: 'Whole post-mortem brain of a 65-year-old man with no known neurological disease. Fixed, embedded in paraffin, cut into 7,404 coronal sections of 20 µm, stained for cell bodies and imaged by light microscopy (Amunts et al. 2013).',
+        b: 'About 1 mm³ of fresh tissue removed during epilepsy surgery from the anterior middle temporal gyrus, to reach the hippocampus. Imaged by serial-section electron microscopy at 4 nm pixels; about 57,000 cells reported by the authors (Shapson-Coe et al. 2024).',
+        why: 'These are two different people, two different techniques, and two different kinds of preparation. The orange region on BigBrain is the matching atlas region, not the place this sample was cut from. Nothing is blended between the two: the next picture is H01 only.' },
+      title: 'Specimen jump',
       body: 'From here on the data come from a different person and a different method. The block is shown at the same scale as the section you just saw.',
       data: [] },
     { scene: 'block', title: 'H01: a slab of human temporal cortex', cells: 1, vessels: 1,
@@ -258,6 +263,23 @@ function defineSteps() {
       body: 'The green outline is this neuron: the head of one of its spines. The magenta outline is the axon that contacts it. The axon\'s ending is packed with small round vesicles, each about 40 nm across, that hold the neurotransmitter. Where the two cells touch, the spine\'s membrane is lined by a dark band, the postsynaptic density.',
       data: [['Image', `4 nm pixels, ${Y.em.size_px[0]}×${Y.em.size_px[1]} px, 9 sections 33 nm apart; JPEG quality ${Y.em.jpeg_quality} (mean error 2.2 grey levels of 255). <b class="m">No smoothing or contrast change</b>: the grain is the microscope's noise`], ['Outlines', `Green: the proofread neuron in H01's proofread segmentation. Magenta: segment ${Y.pre_segment} of the automatic segmentation (c3), the presynaptic cell named by the synapse annotation. Both are <b class="d">machine segmentation</b>, drawn as outlines at their 8 nm pixels`], ['Labels', 'Vesicles and the postsynaptic density are named by us from the image; they are not annotated in the dataset'], ['Checked', 'The image matches our own read of the raw files pixel for pixel; both outlines match our own decode of the segmentation pixel for pixel; the neuron\'s surface mesh crosses these sections a median 16 nm from the green outline; the annotation\'s pre and post points lie inside the magenta and green cells'], ['Type', `<b class="d">Machine-classified</b> ${Y.type_name} by the H01 team`], LIC_H01],
       view: () => ({ target: nPos(Y.ctr).add(new THREE.Vector3(wide() ? -0.55 : 0, wide() ? 0 : -0.55, 0)), dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), field: wide() ? 2.4 : 2.5 }) },
+    { card: { h: 'From tissue to a purified molecule', at: 'Before: H01 tissue', bt: `After: PDB ${R.meta.id}`, next: 'Continue to the molecule', keep: true,
+        a: 'The synapse above, imaged where it sits in this person\'s cortex. At 4 nm pixels the microscope shows membranes and vesicles, but not single protein molecules.',
+        b: `A human NMDA-type glutamate receptor, one of the receptors found at excitatory synapses like this one. Its genes were expressed in insect cells, the protein purified, frozen and imaged by cryo-electron microscopy; the atomic model combines many copies (${R.meta.resolution_A} Å; ${R.meta.citation.authors[0].split(',')[0]} et al., ${R.meta.citation.journal} ${R.meta.citation.year}).`,
+        why: 'This molecule was not imaged in this tissue, nor in this person. It is shown beside the synapse at the same scale. The one view that places it in the synapse is labelled Model.' },
+      title: 'Specimen jump', body: 'From here on the data come from a purified protein, not from the tissue.', data: [] },
+    { scene: 'block', title: 'A receptor at true size', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 3, rec: 1,
+      body: `The small shape beside the synapse is one glutamate receptor at its true size: ${R.size_nm.mesh[2].toFixed(0)} nm tall. Here the outlines of the spine and the axon, shown two steps back, are ${R.membrane.gap_to_axon_nm} nm apart. It floats above the section and is drawn here only for scale: it was not imaged in this tissue. Receptors like it sit in the spine's membrane, facing the axon.`,
+      data: [['Molecule', `PDB <a href="https://www.rcsb.org/structure/${R.meta.id}" target="_blank" rel="noopener">${R.meta.id}</a>: ${R.meta.title.replace('hGluN1a-2B NMDAR', 'human GluN1/GluN2B NMDA receptor')}`], ['Placement', '<b class="d">Placed by us</b> beside the synapse, upright as it would stand in the membrane, 50 nm off the section; same scale as the image'], ['Image', 'The same 4 nm section, without the outlines; at this zoom each 4 nm pixel is several screen pixels wide'], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
+      view: () => { const t = recPose(1).p.clone().lerp(recPose(3).p, 0.5); return { target: blockOf(t).add(new THREE.Vector3(wide() ? -0.07 : 0, wide() ? 0 : -0.05, 0)), dir: new THREE.Vector3(0.35, -0.3, 1), up: new THREE.Vector3(0, 1, 0), field: 0.26 }; } },
+    { scene: 'block', title: 'The receptor up close', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 0, rec: 2,
+      body: `Four protein chains: two GluN1 (blue) and two GluN2B (gold). The lower part spans the membrane and holds the ion channel, here in its open state. Glutamate binds the two GluN2B chains and glycine the two GluN1 chains (markers drawn through the surface); both must bind before the channel opens. The top layer reaches across the cleft toward the axon.`,
+      data: () => [['Structure', `${R.meta.method.toLowerCase().replace('electron microscopy', 'Cryo-electron microscopy')}, ${R.meta.resolution_A} Å, released ${R.meta.released}; ${R.meta.citation.authors[0].split(',')[0]} et al., <a href="https://doi.org/${R.meta.citation.doi}" target="_blank" rel="noopener">${R.meta.citation.journal} ${R.meta.citation.year}</a>`], ['Source', `All four chains <b class="m">Homo sapiens</b> (GluN1 UniProt ${R.subunits.A.uniprot}, GluN2B ${R.subunits.B.uniprot}), made in ${R.subunits.A.host[0]} insect cells; the flexible tails inside the cell were removed before imaging`], ['Surface', `<b class="d">Solvent-excluded surface</b> computed by us from the ${fmtN(R.atoms_protein)} protein atoms (probe 1.4 Å), <b class="d">simplified for display</b> from ${fmtN(R.surface.triangles_full)} to ${fmtN(R.surface.triangles)} triangles; lipids, water and the bound oxysterol (24S-hydroxycholesterol) are left out`], ['Checked', 'Atoms identical to an independent mmCIF reader (gemmi); the surface lies a median 0.03 nm outside the atoms and encloses every atom centre; height 17.3 nm vs 17.0 nm between the outermost atom centres'], ['Labels', 'Glutamate and glycine positions are from the model; the membrane span is <b class="d">approximate</b> (centre of the four transmembrane helices)'], ['Licence', 'PDB data: CC0']],
+      view: () => { const p = recPose(2), up = blockOf(p.n), side = new THREE.Vector3(0, 0, 1).cross(up); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.0085))).addScaledVector(side, wide() ? 0.009 : 0).addScaledVector(up, wide() ? 0 : -0.009), dir: new THREE.Vector3(0, 0, 1).addScaledVector(side, 0.55).addScaledVector(up, 0.25), up, field: wide() ? 0.026 : 0.032 }; } },
+    { scene: 'block', title: 'Model: where it would sit', cells: 0, vessels: 0, neuron: 0, syn: 0, em: 1, rec: 3,
+      body: `<b style="color:var(--warn)">Model, not a measurement.</b> The same receptor drawn in the spine's membrane at this synapse, facing the axon, to show the sizes together: the receptor is ${R.size_nm.mesh[2].toFixed(0)} nm tall, and the two cells' outlines are ${R.membrane.gap_to_axon_nm} nm apart here (machine segmentation, 8 nm pixels). The electron microscope cannot see single receptors, so where along the membrane it sits, and how many there are, is not known from these data.`,
+      data: [['Membrane', 'Where the neuron\'s outline crosses the line from the annotation\'s post point to its pre point, in the centre section (8 nm pixels)'], ['Placement', '<b class="d">Chosen by us</b>: channel centre on that membrane point, pointing at the axon; its turn about that axis is arbitrary'], ['Molecule', `PDB ${R.meta.id}, purified human protein (not from this tissue)`], ['Licence', 'PDB data: CC0 · H01: CC BY 4.0']],
+      view: () => { const p = recPose(3); return { target: blockOf(p.p.clone().add(p.n.clone().multiplyScalar(0.01))).add(new THREE.Vector3(wide() ? -0.05 : 0, wide() ? 0 : -0.035, 0)), dir: new THREE.Vector3(0, -0.15, 1), up: new THREE.Vector3(0, 1, 0), field: 0.1 }; } },
   ];
   $('stepAll').textContent = STEPS.length;
 }
@@ -281,8 +303,9 @@ function setVis(st) {
     const o = st.meshOp ?? 1; neuron.mat.opacity = o; neuron.mat.transparent = o < 1; neuron.mat.depthWrite = o >= 1; neuron.mat.needsUpdate = true;
   }
   if (syn.detail) { syn.detail.visible = !!st.detail; if (neuron.mesh) neuron.mesh.visible = !st.detail; } else if (neuron.mesh) neuron.mesh.visible = true;
-  if (syn.plane) { syn.plane.visible = !!st.em; syn.mat.uniforms.outl.value = st.em ? 1 : 0; syn.showLabels = st.em === 2; }
+  if (syn.plane) { syn.plane.visible = !!st.em; syn.mat.uniforms.outl.value = st.em && st.em !== 3 ? 1 : 0; syn.showLabels = st.em === 2; } // em 3: the section without outlines
   $('zctl').classList.toggle('hidden', !st.em);
+  if (rec.group) placeReceptor(st.rec || 0);
 }
 function fade(u, to) { const from = u.value, t0 = performance.now(); const f = () => { const k = Math.min(1, (performance.now() - t0) / 700); u.value = from + (to - from) * k; if (k < 1) requestAnimationFrame(f); }; f(); }
 
@@ -298,8 +321,12 @@ async function show(i) {
   $('stepNo').textContent = i + 1; $('capTitle').textContent = st.title; $('capBody').innerHTML = st.body;
   const fill = () => { $('capData').innerHTML = (typeof st.data === 'function' ? st.data() : st.data).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(''); }; fill();
   $('back').disabled = i === 0; $('next').disabled = i === STEPS.length - 1;
-  $('next').textContent = st.card ? 'Continue to H01' : 'Next';
+  $('next').textContent = st.card ? st.card.next : 'Next';
   $('card').classList.toggle('hidden', !st.card); document.body.classList.toggle('carding', !!st.card);
+  if (st.card) for (const [id, k] of [['cardTitle', 'h'], ['cardAT', 'at'], ['cardBT', 'bt'], ['cardA', 'a'], ['cardB', 'b'], ['cardWhy', 'why']]) $(id).textContent = st.card[k];
+  if (st.card?.keep) { // the previous view waits behind the card
+    const p = STEPS[i - 1]; await ensureSynapse(); setActive('block'); setVis(p); goTo('block', p.view(), 0); return;
+  }
   if (st.card) {
     await ensureBlock();
     // the block, at the same field as the last section view, waits behind the card
@@ -318,6 +345,7 @@ async function show(i) {
     if (!syn.plane) { $('loading').textContent = 'Loading the electron micrographs…'; $('loading').classList.remove('hidden'); }
     await ensureSynapse(); $('loading').classList.add('hidden'); if (step === i) fill();
   } else if (st.neuron) ensureSynapse().catch(() => {}); // prefetch
+  if (st.rec) await ensureReceptor(); else if (st.em) ensureReceptor().catch(() => {});
   setActive(st.scene); setVis(st);
   goTo(st.scene, st.view(), prev === -1 ? 0 : (STEPS[prev]?.scene !== st.scene && !STEPS[prev]?.card ? 0 : 1800));
 }
@@ -424,6 +452,54 @@ function setSlice(k) {
   $('zSlider').value = k; $('zVal').textContent = `${k > 0 ? '+' : ''}${k} (${k * Y_SEC > 0 ? '+' : ''}${k * Y_SEC} nm)`;
 }
 
+/* ---------- level 5: one receptor molecule (PDB) ---------- */
+// The mesh is in nm with the membrane-spanning centre at the origin and +z pointing out of the cell. It lives in the
+// block group (H01 µm axes) scaled by 1/1000. Poses (H01 µm): 1 beside the synapse, off the section; 2 the same, for
+// the close-up; 3 the labelled Model, on the membrane at the synapse.
+const rec = {};
+const blockOf = (p) => p.clone().applyEuler(block.group.rotation); // H01 µm (already centred) -> block scene
+function recPose(k) {
+  const c = block.ctr, mp = Y.memP, n = Y.memN, t = new THREE.Vector3(-n.y, n.x, 0);
+  const at = new THREE.Vector3(mp[0] - c[0], mp[1] - c[1], mp[2] - c[2]);
+  if (k === 3) return { p: at, n };
+  return { p: at.clone().addScaledVector(t, 0.11).addScaledVector(n, 0.05).add(new THREE.Vector3(0, 0, 0.05)), n }; // 110 nm along, 50 nm out, 50 nm above
+}
+function placeReceptor(k) {
+  rec.group.visible = k > 0; rec.lig.visible = k === 2; rec.showLabels = k === 2; rec.badge = k === 3; rec.tag = k === 1;
+  if (!k) return;
+  const P = recPose(k), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), P.n);
+  rec.group.position.copy(P.p); rec.group.quaternion.copy(q);
+  const side = new THREE.Vector3(0, 0, 1).cross(P.n).normalize(); // in the section plane, along the membrane
+  rec.memLab.p.copy(side.applyQuaternion(q.clone().invert()).multiplyScalar(-9)); // 9 nm to the side of the channel
+}
+let recReady = null;
+function ensureReceptor() {
+  if (!recReady) recReady = (async () => {
+    await ensureBlock();
+    const buf = await bin(R.file), pos = arr(buf, R.arrays.pos), tri = arr(buf, R.arrays.tri), ch = arr(buf, R.arrays.chain);
+    const col = new Float32Array(pos.length), cc = new THREE.Color();
+    for (let i = 0; i < ch.length; i++) { const name = R.chains[ch[i]], n1 = R.subunits[name].name.includes('NMDA 1');
+      cc.setHex(n1 ? 0x8fbfe8 : 0xf0c070); if (name === 'C' || name === 'D') cc.multiplyScalar(0.82); col.set([cc.r, cc.g, cc.b], i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(tri), 1)); g.computeVertexNormals();
+    rec.group = new THREE.Group(); rec.group.scale.setScalar(0.001); block.group.add(rec.group);
+    rec.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, emissive: 0x202226 })); rec.group.add(rec.mesh);
+    // ligand markers, drawn through the surface (they sit inside the binding domains)
+    const lp = [], lc = [], labs = [];
+    for (const [name, hex] of [['glutamate', 0xff5a4f], ['glycine', 0x6cf08a]]) for (const L of R.ligands[name]) { lp.push(...L.pos_nm); cc.setHex(hex); lc.push(cc.r, cc.g, cc.b); labs.push([name, L.pos_nm]); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
+    rec.lig = new THREE.Points(lg, new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
+    rec.lig.renderOrder = 6; rec.group.add(rec.lig);
+    const mk = (html, p) => { const el = document.createElement('div'); el.className = 'lab'; el.style.opacity = 0; el.innerHTML = html; $('labels').appendChild(el); return { el, p: new THREE.Vector3(...p) }; };
+    rec.labels = labs.map(([n, p]) => mk(`<span style="font-size:11px">${n}</span>`, [p[0], p[1], p[2] + 1.1]));
+    rec.labels.push(mk('Membrane part<small>channel, approximate span</small>', [0, 0, 0])); rec.memLab = rec.labels.at(-1);
+    rec.tagEl = mk(`One receptor<small>${R.size_nm.mesh[2].toFixed(0)} nm tall, true size</small>`, [0, 0, 26]);
+    rec.badgeEl = mk('<span style="color:var(--warn);letter-spacing:.08em">MODEL</span><small>not measured</small>', [0, 0, 21]);
+    placeReceptor(STEPS[step]?.rec || 0);
+  })();
+  return recReady;
+}
+
 let blockReady = null;
 function ensureBlock() {
   if (!blockReady) blockReady = (async () => {
@@ -460,8 +536,16 @@ function frame() {
     L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
     L.el.style.opacity = active === 'block' && syn.showLabels && !anim ? 1 : 0;
   }
+  if (rec.labels) {
+    for (const L of rec.labels) { tmp.copy(L.p).applyMatrix4(rec.group.matrixWorld).project(S.block.camera);
+      L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
+      L.el.style.opacity = active === 'block' && rec.showLabels && !anim ? 1 : 0; }
+    for (const [B, on] of [[rec.badgeEl, rec.badge], [rec.tagEl, rec.tag]]) { tmp.copy(B.p).applyMatrix4(rec.group.matrixWorld).project(S.block.camera);
+      B.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; B.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
+      B.el.style.opacity = active === 'block' && on && !anim ? 1 : 0; }
+  }
   if (active === 'block') { // keep depth precision from the 1.5 mm slab down to a 2 µm field
-    const d = s.camera.position.distanceTo(s.controls.target), n = Math.min(1, d / 50);
+    const d = s.camera.position.distanceTo(s.controls.target), n = Math.min(1, d / 100);
     if (Math.abs(s.camera.near - n) > n * 0.05) { s.camera.near = n; s.camera.far = Math.max(1e4, d * 2e3); s.camera.updateProjectionMatrix(); }
   }
   if (brain.sideLabels) for (const L of brain.sideLabels) {
@@ -478,16 +562,14 @@ async function main() {
   makeScene('block', $('stageBlock'), 1, 1e6);
   resize(); addEventListener('resize', resize);
   S.brain.controls.minDistance = distFor(1.5, S.brain.camera); S.brain.controls.maxDistance = 900;
-  S.block.controls.minDistance = 2; S.block.controls.maxDistance = 40000;
+  S.block.controls.minDistance = 0.005; S.block.controls.maxDistance = 40000;
   M = await (await fetch(D + 'm1.json')).json();
-  [N, Y] = await Promise.all(['m2.json', 'm3.json'].map((f) => fetch(D + f).then((r) => r.json())));
+  [N, Y, R] = await Promise.all(['m2.json', 'm3.json', 'm4.json'].map((f) => fetch(D + f).then((r) => r.json())));
+  Y.memP = [...R.membrane.point_um, R.membrane.z_um]; Y.memN = new THREE.Vector3(R.membrane.normal[0], R.membrane.normal[1], 0).normalize();
   Y.mid = Y.pre_um.map((v, k) => (v + Y.post_um[k]) / 2);
   Y.ctr = [Y.em.origin_um[0] + Y.em.size_um[0] / 2, Y.em.origin_um[1] + Y.em.size_um[1] / 2, (Y.em.z0 + 0.5) * 0.033];
   const [buf, ov, t80, t20] = await Promise.all([bin(M.brain.file), fetch(D + M.overlay.file).then((r) => r.json()), tex(D + 'section80.jpg'), tex(D + 'section20.jpg')]);
   OV = ov; buildBrain(buf, t80, t20); resize(); defineSteps();
-  $('cardA').textContent = 'Whole post-mortem brain of a 65-year-old man with no known neurological disease. Fixed, embedded in paraffin, cut into 7,404 coronal sections of 20 µm, stained for cell bodies and imaged by light microscopy (Amunts et al. 2013).';
-  $('cardB').textContent = 'About 1 mm³ of fresh tissue removed during epilepsy surgery from the anterior middle temporal gyrus, to reach the hippocampus. Imaged by serial-section electron microscopy at 4 nm pixels; about 57,000 cells reported by the authors (Shapson-Coe et al. 2024).';
-  $('cardWhy').textContent = 'These are two different people, two different techniques, and two different kinds of preparation. The orange region on BigBrain is the matching atlas region, not the place this sample was cut from. Nothing is blended between the two: the next picture is H01 only.';
   $('loading').classList.add('hidden');
   $('next').onclick = () => show(step + 1); $('back').onclick = () => show(step - 1);
   addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight') show(step + 1); if (e.key === 'ArrowLeft') show(step - 1);

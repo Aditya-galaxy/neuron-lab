@@ -55,5 +55,6 @@ body { background: #111214; }
   #card .two { grid-template-columns: 1fr; } #card .arrow { display: none; }
   #top .stats { display: none; }
 }
+body.carding #zctl { display: none; }
 body.noui #caption, body.noui #top { display: none; } body.noui .stage, body.noui #labels { inset: 0; }
 body.noui * { transition: none !important; }

@@ -251,6 +251,20 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
   pixel for pixel; the neuron's level-1 mesh cuts these sections a median 16 nm from the mask edge (90th pct 25 nm); the
   annotation's pre point lies in the presynaptic segment and its post point in the neuron.
 
+### Level 5: a glutamate receptor (milestone 4)
+- Molecule: PDB 9OOR, human GluN1/GluN2B NMDA receptor, open state with glutamate and glycine bound, cryo-EM 3.15 Å
+  (Kang et al., Nature 2025); all chains *Homo sapiens*, expressed in Sf9 insect cells (RCSB metadata). The PDB has no
+  full-length human AMPA receptor (human GluA1–4 entries are X-ray fragments), so the plan's AMPA default became NMDA.
+- `scripts/build_zoom_m4.py`: own mmCIF parse, oriented from the centre of the M1–M4 helices to the amino-terminal
+  domains, solvent-excluded surface (0.5 Å grid, probe 1.4 Å, Bondi radii), marching cubes, simplified from 1,504,724 to
+  90,000 triangles, chain per vertex. Lipids, water and the bound oxysterol are left out.
+- A second specimen-jump card (tissue → purified protein), then the receptor beside the synapse at true size (17 nm),
+  a close-up with glutamate and glycine marked, and a view labelled **Model** that stands it in the spine membrane at
+  the synapse (membrane point = where the neuron's mask ends on the post → pre line; the outlines are 66 nm apart there).
+- Checks (`scripts/verify_zoom_m4.py`): atoms identical to gemmi's reading of the same file; the surface lies a median
+  0.03 nm (max 0.15 nm) outside the atoms' van der Waals spheres and encloses every atom centre (winding number 1);
+  extent 13.5 × 9.9 × 17.3 nm vs 13.2 × 9.5 × 17.0 nm between the outermost atom centres.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the
