@@ -39,7 +39,7 @@ export function setupVR(renderer, { current, onScale }) {
   const btn = VRButton.createButton(renderer);
   btn.id = 'vrBtn';
   btn.removeAttribute('style'); // VRButton sets inline styles on load; ours live in style.css
-  new MutationObserver(() => { if (btn.getAttribute('style')) { const d = btn.style.display; btn.removeAttribute('style'); if (d === 'none') btn.style.display = 'none'; } })
+  new MutationObserver(() => { btn.classList.toggle('no', /NOT/.test(btn.textContent)); if (btn.getAttribute('style')) { const d = btn.style.display; btn.removeAttribute('style'); if (d === 'none') btn.style.display = 'none'; } })
     .observe(btn, { attributes: true, attributeFilter: ['style'] });
   document.body.appendChild(btn);
 

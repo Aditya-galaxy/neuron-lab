@@ -74,7 +74,7 @@ table.data tr.ref td { color: var(--dim); }
 @media (max-width: 900px) {
   h1, h2.h1 { font-size: 34px; } .lead { font-size: 17.5px; }
   .grid4 { grid-template-columns: 1fr 1fr; } .cols2, .fig, .plates2 { grid-template-columns: 1fr; }
-  .nav nav { display: none; }
+  .nav nav { display: none; } .navIn { justify-content: space-between; }
 }
 @media (max-width: 560px) { .grid4 { grid-template-columns: 1fr; } }
 .logo { display: inline-flex; align-items: center; gap: 9px; } .logo .mark { display: block; }
@@ -93,4 +93,4 @@ table.data tr.ref td { color: var(--dim); }
 .zFrames figcaption { position: absolute; left: 0; right: 0; bottom: -34px; font-size: 13.5px; color: #8b9099; display: flex; justify-content: center; gap: 18px; align-items: center; flex-wrap: wrap; }
 .zDots { display: inline-flex; gap: 7px; } .zDots button { width: 7px; height: 7px; border-radius: 50%; border: 0; padding: 0; background: #3d4048; cursor: pointer; } .zDots button.on { background: #fff; }
 .zHero + .hero { padding-top: 72px; }
-@media (max-width: 700px) { .zHero { padding: 52px 18px 64px; } .zFrames { margin-top: 20px; } .zFrames figcaption { bottom: -52px; } }
+@media (max-width: 700px) { .zHero { padding: 52px 18px 92px; } .zFrames { margin-top: 20px; } .zFrames figcaption { top: calc(100% + 10px); bottom: auto; } }

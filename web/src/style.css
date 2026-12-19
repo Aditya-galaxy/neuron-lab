@@ -129,3 +129,15 @@ body.probe #toast { top: auto; bottom: 92px; }
 body.gene #molPanel { display: none !important; }
 .deeper.alt { margin-top: 6px; background: #2c2d31; border-color: #45474d; }
 #top .logo { display: inline-flex; align-items: center; gap: 7px; } #top .logo .mark { display: block; }
+@media (max-width: 700px) { /* the mark alone leads home, so every page and button fits */
+  #top { gap: 8px; } #top .logo { font-size: 0; gap: 0; padding: 6px 4px; } #top .site { gap: 0; margin-right: auto; } #top .site a { padding: 6px 7px; white-space: nowrap; } #top .site a[href="/"] { display: none; }
+}
+@media (max-width: 700px) { /* cortex tour on a phone: views in their own row under the header, controls on two rows */
+  .modes { position: fixed; top: 48px; left: 12px; right: 12px; } .modes button { flex: 1; padding: 7px 4px; white-space: nowrap; background: rgba(44,45,49,.92); } .modes .wide { display: none; }
+  #top .stats { display: none; }
+  #bottom { flex-wrap: wrap; justify-content: space-between; } #bottom .sep { display: none; } #bottom #scrub { flex: 1 1 120px; min-width: 0; }
+  #bottom #play, #bottom #scrub, #bottom #t, #bottom #resetBtn { order: -1; } #t { min-width: 76px; }
+  body:not(.syn):not(.mol) #info, body:not(.syn):not(.mol) #probePanel { top: 92px; bottom: auto; left: 12px; right: 12px; width: auto; max-height: 48vh; overflow: auto; } #info { z-index: 6; background: #1c1d20; } /* the cortex stays in view below */
+  #bottom { gap: 8px 6px; } #bottom button, #bottom select { padding: 6px 7px; }
+  #vrBtn { bottom: 116px; } #vrBtn.no { display: none !important; }
+}

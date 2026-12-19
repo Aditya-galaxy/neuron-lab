@@ -348,6 +348,14 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
   captioned with its source and with the specimen jumps named. `public/img/zoom.jpg` (also the share image) is the
   same six frames.
 
+### Polish pass (milestone 9)
+
+- Labels never cover each other, the header, the scale bar or the words. `placeLabels()` tries other sides of a label's point and leaves it out if none is free.
+- Phone: the header fits; the mouse-beside-human layers are one line each, the mouse's on the left; a long caption (an opened synapse) pushes the scale bar up. The Cortex tour's views, controls and panels fit the screen.
+- Bright micrographs: dark backing behind labels, scale bar, header and words.
+- With "reduce motion" set in the system, the camera jumps instead of gliding.
+- Fixed: "Another random one" did nothing once a synapse was open; on screens with a visible scrollbar, labels sat up to 15 px off the picture.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the

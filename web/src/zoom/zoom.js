@@ -154,7 +154,9 @@ function buildBlock(cbuf, vbuf) {
 // view: target (scene units), dir (from target towards camera), up, field (scene units across the smaller screen side)
 function distFor(field, cam) { return field / (2 * TAN * Math.min(1, cam.aspect)); }
 function fieldOf(key) { const s = S[key]; return s.camera.position.distanceTo(s.controls.target) * 2 * TAN * Math.min(1, s.camera.aspect); }
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 function goTo(key, v, ms = 1800) {
+  if (still.matches) ms = 0; anim = null;
   const s = S[key], c = s.camera, t0 = s.controls.target.clone(), d0 = c.position.clone().sub(t0), f0 = fieldOf(key), u0 = c.up.clone();
   const t1 = v.target.clone(), dir1 = v.dir.clone().normalize(), u1 = (v.up || new THREE.Vector3(0, 0, 1)).clone();
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion().setFromUnitVectors(d0.clone().normalize(), dir1);
@@ -331,7 +333,7 @@ function defineSteps() {
         ['Display', `One dot per cell at its measured position, <b class="d">all drawn the same size</b>; cells from ${C8.mouse.slab.above_L23_um} µm above L2/3 to ${C8.mouse.slab.below_WM_um} µm into the white matter`],
         ['Not corrected', 'Tissue shrinks or swells by different amounts in each preparation; lengths are as each data set gives them'],
         SRC_MICRONS, LIC_H01],
-      view: () => cmpView(-890, 2500, 2700) },
+      view: () => cmpView(-967, 2750) },
     { scene: 'cmp', cmp: { tint: 1, cells: 1, neurons: 0 }, title: 'Neurons and glia',
       body: () => { const m = C8.mouse.layers['L2/3'], h = C8.human.layers['L2/3']; return `Now each dot is coloured by what kind of cell it is: warm for neurons, blue for glia (red: cells of the blood vessel wall, grey: not typed). In layer 2/3 the mouse packs ${fmtN(Math.round(m.neurons_per_mm3 / 1000) * 1000)} neurons into a cubic millimetre and the human ${fmtN(Math.round(h.neurons_per_mm3 / 1000) * 1000)}, about ${Math.round(m.neurons_per_mm3 / h.neurons_per_mm3)} times fewer. This human sample has ${(h.glia_per_neuron).toFixed(2)} glia for every neuron there; the mouse ${(m.glia_per_neuron).toFixed(2)}.`; },
       data: () => [['Mouse cells', `${fmtN(C8.mouse.layers['L2/3'].neurons)} neurons and ${fmtN(C8.mouse.layers['L2/3'].glia)} glia in L2/3 of a ${C8.mouse.box_um.x[1] - C8.mouse.box_um.x[0]} × ${C8.mouse.box_um.z[1] - C8.mouse.box_um.z[0]} µm box of V1: every nucleus over 25 µm³ (nucleus_detection_v0), typed by the <b class="d">machine</b> cell-type model (neurons; glia: astrocytes, oligodendrocytes and their precursors, microglia; pericytes shown as vessel cells). A second, independent classifier (nucleus_neuron_svm) gives neuron densities within 6%`],
@@ -396,7 +398,7 @@ function buildBeats() {
           <div class="pair"><div><h3>${st.card.at}</h3><p>${st.card.a}</p></div><div><h3>${st.card.bt}</h3><p>${st.card.b}</p></div></div>
           <p class="why">${st.card.why}</p></div>`
       : `<div class="copy"><div class="kick">${n}${st.kick}</div><h2>${st.head}</h2><p class="line">${st.line}</p><div class="slot"></div>${st.explore ? '<div class="ex"><p class="exInfo"></p><p class="exStatus"></p><div class="exBtns"><button class="ghost" data-a="rand">Open a random synapse</button><button class="ghost hidden" data-a="back">← Back to the neuron</button></div></div>' : ''}<button class="how">How we know →</button></div>`;
-    sec.querySelector('[data-a="rand"]')?.addEventListener('click', () => { if (!explore.open) openLive(Math.floor(Math.random() * (N.inputs.n + N.outputs.n))); });
+    sec.querySelector('[data-a="rand"]')?.addEventListener('click', () => { if (!explore.busy) openLive(Math.floor(Math.random() * (N.inputs.n + N.outputs.n))); });
     sec.querySelector('[data-a="back"]')?.addEventListener('click', () => closeLive());
     sec.querySelector('.how')?.addEventListener('click', () => openSheet(i));
     B.appendChild(sec);
@@ -406,7 +408,7 @@ function buildBeats() {
   const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) show(+e.target.dataset.i); }, { rootMargin: '-50% 0px -50% 0px' });
   B.querySelectorAll('.beat').forEach((b) => io.observe(b));
 }
-function goStep(i, smooth = true) { const el = $(`step-${Math.max(0, Math.min(STEPS.length - 1, i)) + 1}`); el?.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'center' }); }
+function goStep(i, smooth = true) { const el = $(`step-${Math.max(0, Math.min(STEPS.length - 1, i)) + 1}`); el?.scrollIntoView({ behavior: smooth && !still.matches ? 'smooth' : 'instant', block: 'center' }); }
 function openSheet(i) {
   const st = STEPS[i]; $('sheetTitle').textContent = st.title; $('sheetBody').innerHTML = typeof st.body === 'function' ? st.body() : st.body;
   $('sheetData').innerHTML = (typeof st.data === 'function' ? st.data() : st.data).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
@@ -437,7 +439,7 @@ function setVis(st) {
     if (sy.plane) { const on = !!st.em && k === sk; sy.plane.visible = on; sy.mat.uniforms.outl.value = on && st.em !== 3 ? 1 : 0; sy.showLabels = on && st.em === 2; } // em 3: the section without outlines
   }
   if (neuron.mesh) neuron.mesh.visible = !det;
-  $('zctl').classList.toggle('hidden', !st.em);
+  $('zctl').classList.toggle('hidden', !st.em); document.body.classList.toggle('em', !!st.em || st.sec >= 2); // bright images: darker backing behind the words
   if (cmp.mat) { const c = st.cmp || {}; fade(cmp.mat.uniforms.op, c.cells ?? 1); fade(cmp.mat.uniforms.tint, c.tint ?? 0); cmp.mouse.mesh.visible = cmp.human.mesh.visible = !!c.neurons; cmp.showLabels = !!st.cmp; }
   for (const [k, r] of Object.entries(recs)) if (r.group) placeReceptor((st.rc || 'nmda') === k ? st.rec || 0 : 0, k);
 }
@@ -587,7 +589,7 @@ function buildSynView(syn, Y, ems, masks, labelSpec) {
     syn.plane.position.set(o[0] - c[0], o[1] - c[1], 0); block.group.add(syn.plane);
     // label anchors: the centroid of each cell's pixels in the shown section
     syn.labels = labelSpec.map(([a, b, bit]) => {
-      const el = document.createElement('div'); el.className = 'lab'; el.style.opacity = 0; el.innerHTML = `${a}<small>${b}</small>`; $('labels').appendChild(el);
+      const el = document.createElement('div'); el.className = 'lab em'; el.style.opacity = 0; el.innerHTML = `${a}<small>${b}</small>`; $('labels').appendChild(el);
       return { el, bit, p: new THREE.Vector3() }; });
 }
 function setSlice(k, key = curSy()) {
@@ -648,10 +650,11 @@ function ensureReceptor(key = 'nmda') {
     rec.lig = new THREE.Points(lg, new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
     rec.lig.renderOrder = 6; rec.group.add(rec.lig);
     const mk = (html, p) => { const el = document.createElement('div'); el.className = 'lab'; el.style.opacity = 0; el.innerHTML = html; $('labels').appendChild(el); return { el, p: new THREE.Vector3(...p) }; };
-    rec.labels = labs.map(([n, p]) => mk(`<span style="font-size:11px">${n}</span>`, [p[0], p[1], p[2] + 1.1]));
+    const mkE = (...a) => { const L = mk(...a); L.el.classList.add('em'); return L; };
+    rec.labels = labs.map(([n, p]) => Object.assign(mk(`<span style="font-size:11px">${n}</span>`, p), { dot: true }));
     rec.labels.push(mk('Membrane part<small>channel, approximate span</small>', [0, 0, 0])); rec.memLab = rec.labels.at(-1);
-    rec.tagEl = mk(`One receptor<small>${R.size_nm.mesh[2].toFixed(0)} nm tall, true size</small>`, [0, 0, R.size_nm.mesh[2] + 9]);
-    rec.badgeEl = mk('<span style="color:var(--warn);letter-spacing:.08em">MODEL</span><small>not measured</small>', [0, 0, R.size_nm.mesh[2] + 4]);
+    rec.tagEl = mkE(`One receptor<small>${R.size_nm.mesh[2].toFixed(0)} nm tall, true size</small>`, [0, 0, R.size_nm.mesh[2] + 9]);
+    rec.badgeEl = mkE('<span style="color:var(--warn);letter-spacing:.08em">MODEL</span><small>not measured</small>', [0, 0, R.size_nm.mesh[2] + 4]);
     placeReceptor((STEPS[step]?.rc || 'nmda') === key ? STEPS[step]?.rec || 0 : 0, key);
   })();
   return rec.ready;
@@ -735,9 +738,9 @@ function closeLive() { if (!explore.open) return; explore.open = false; const st
 const cmp = {}; let cmpReady = null;
 const XM = -450, XH = 450, HW = 250; // column centres and half-width, µm
 // wide screens: the words sit on the left, so the pair moves right a little; tall screens: centred, both columns and labels across the width
-const cmpView = (y, field, tall = 2300) => {
+const cmpView = (y, field) => {
   const a = S.cmp.camera.aspect, dir = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0);
-  if (a <= 1) return { target: new THREE.Vector3(170, y - 80, 0), dir, up, field: tall };
+  if (a <= 1) return { target: new THREE.Vector3(170, -900, 0), dir, up, field: 2700 };
   // landscape: the mouse column's left edge (x -700) at 45% of the width, the human labels (to x ~870) inside it
   const off = S.cmp.el.clientWidth > 700 ? 0.16 : 0, W = Math.max(field * a, 1570 / 0.52); // scene µm across the screen
   return { target: new THREE.Vector3(-700 - (0.45 - 0.5 - off) * W, y, 0), dir, up, field: W / a };
@@ -774,14 +777,14 @@ function ensureCmp() {
     cmp.labels = [];
     const lab = (html, x, y, cls = '') => { const el = document.createElement('div'); el.className = 'lab ' + cls; el.style.opacity = 0; el.innerHTML = html; $('labels').appendChild(el); cmp.labels.push({ el, p: new THREE.Vector3(x, y, 0) }); };
     const mz = (a, c) => -((a + c) / 2 - b.L1_L23);
-    lab('L1<small>cropped</small>', XM + HW, -(-55), 'cr'); lab(`L2/3<small>${Math.round(b.L23_L4 - b.L1_L23)} µm</small>`, XM + HW, mz(b.L1_L23, b.L23_L4), 'cr');
-    lab(`L4<small>${Math.round(b.L4_L5 - b.L23_L4)} µm</small>`, XM + HW, mz(b.L23_L4, b.L4_L5), 'cr'); lab(`L5<small>${Math.round(b.L5_L6 - b.L4_L5)} µm</small>`, XM + HW, mz(b.L4_L5, b.L5_L6), 'cr');
-    lab(`L6<small>${Math.round(b.L6_WM - b.L5_L6)} µm</small>`, XM + HW, mz(b.L5_L6, b.L6_WM), 'cr'); lab('WM<small>white matter</small>', XM + HW, -(b.L6_WM - b.L1_L23) - 70, 'cr');
+    lab('L1<small>cropped</small>', XM + HW, -(-55), 'cr mo'); lab(`L2/3<small>${Math.round(b.L23_L4 - b.L1_L23)} µm</small>`, XM + HW, mz(b.L1_L23, b.L23_L4), 'cr mo');
+    lab(`L4<small>${Math.round(b.L4_L5 - b.L23_L4)} µm</small>`, XM + HW, mz(b.L23_L4, b.L4_L5), 'cr mo'); lab(`L5<small>${Math.round(b.L5_L6 - b.L4_L5)} µm</small>`, XM + HW, mz(b.L4_L5, b.L5_L6), 'cr mo');
+    lab(`L6<small>${Math.round(b.L6_WM - b.L5_L6)} µm</small>`, XM + HW, mz(b.L5_L6, b.L6_WM), 'cr mo'); lab('WM<small class="wide">white matter</small>', XM + HW, -(b.L6_WM - b.L1_L23) - 70, 'cr mo');
     const hd = J.human.column.depths_um, hz = (a, c) => -((hd[a] ?? 0) + hd[c]) / 2;
     lab('L1<small>cropped</small>', XH + HW, 55, 'cr'); lab(`L2<small>${t.L2.median} µm</small>`, XH + HW, hz('L1|L2', 'L2|L3'), 'cr'); lab(`L3<small>${t.L3.median} µm</small>`, XH + HW, hz('L2|L3', 'L3|L4'), 'cr');
     lab(`L4<small>${t.L4.median} µm</small>`, XH + HW, hz('L3|L4', 'L4|L5'), 'cr'); lab(`L5<small>${t.L5.median} µm</small>`, XH + HW, hz('L4|L5', 'L5|L6'), 'cr');
     lab(`L6<small>${t.L6.median} µm</small>`, XH + HW, hz('L5|L6', 'L6|WM'), 'cr'); lab('WM<small>white matter</small>', XH + HW, -hd['L6|WM'] - 70, 'cr');
-    lab(`<span class="ttl">Mouse</span><small>visual cortex · MICrONS</small>`, XM, 170, 'colT'); lab(`<span class="ttl">Human</span><small>temporal cortex · H01</small>`, XH, 170, 'colT');
+    lab(`<span class="ttl">Mouse</span><small>visual cortex<i> · </i><span>MICrONS</span></small>`, XM, 170, 'colT'); lab(`<span class="ttl">Human</span><small>temporal cortex<i> · </i><span>H01</span></small>`, XH, 170, 'colT');
   })();
   return cmpReady;
 }
@@ -797,6 +800,45 @@ function resize() {
   if (brain.mtgMat) brain.mtgMat.resolution.set(S.brain.el.clientWidth, S.brain.el.clientHeight);
 }
 const tmp = new THREE.Vector3();
+let boxes = [], boxT = 0;
+function uiBoxes() { // what labels must not cover, measured a few times a second
+  const now = performance.now(); if (now - boxT < 250) return boxes; boxT = now; const o = $('labels').getBoundingClientRect(), narrow = innerWidth <= 700;
+  const copy = narrow && document.querySelector('.beat.on:not(.card) .copy'); // phone: long words (an opened synapse) push the scale bar up, so it never sits under them
+  if (copy) document.documentElement.style.setProperty('--cut', `${Math.min(innerHeight * 0.6, innerHeight - 42 - copy.offsetHeight)}px`);
+  boxes = [$('top'), $('scale'), $('rail'), narrow ? null : document.querySelector('.beat.on .copy')].filter(Boolean).map((e) => e.getBoundingClientRect())
+    .filter((b) => b.width && b.height).map((b) => [b.left - o.left, b.top - o.top, b.width, b.height]); return boxes;
+}
+function labelSets() { // every label with its frame of reference, most important first
+  const bg = block.group?.matrixWorld, out = [];
+  if (brain.sideLabels) out.push([brain.sideLabels, null, active === 'brain' && brain.showSides]);
+  for (const rec of Object.values(recs)) if (rec.labels) { const m = rec.group.matrixWorld;
+    out.push([[rec.badgeEl], m, active === 'block' && rec.badge], [[rec.tagEl], m, active === 'block' && rec.tag], [rec.labels, m, active === 'block' && rec.showLabels]); }
+  for (const syn of Object.values(syns)) if (syn.labels) out.push([syn.labels, bg, active === 'block' && syn.showLabels]);
+  if (block.labels) out.push([block.labels, bg, active === 'block' && block.showLabels]);
+  if (cmp.labels) out.push([cmp.labels, null, active === 'cmp' && cmp.showLabels]);
+  return out;
+}
+function placeLabels() { // a label that would cover another, or a panel, tries another side of its point, and stays away if none is free
+  const s = S[active], w = s.el.clientWidth, h = s.el.clientHeight, busy = !!anim || document.body.classList.contains('carding'), taken = busy ? [] : [...uiBoxes()], list = [];
+  for (const [Ls, m, show] of labelSets()) for (const L of Ls) {
+    let on = !busy && !!show;
+    if (on) { tmp.copy(L.p); if (m) tmp.applyMatrix4(m); tmp.project(s.camera); on = tmp.z < 1 && Math.abs(tmp.x) < 1 && Math.abs(tmp.y) < 1; }
+    if (!on) { L.el.style.opacity = 0; L.spot = null; continue; }
+    L.sx = (tmp.x * 0.5 + 0.5) * w; L.sy = (-tmp.y * 0.5 + 0.5) * h; list.push(L);
+    if (L.dot) taken.push([L.sx - 6, L.sy - 6, 12, 12]); // the markers themselves stay visible
+  }
+  for (const L of list) {
+    if (L.bwAt !== innerWidth) { L.bw = L.el.offsetWidth; L.bh = L.el.offsetHeight; L.bwAt = innerWidth; }
+    const narrow = innerWidth <= 700, side = L.el.classList.contains('mo') && narrow ? -(L.bw / 2 + 3 + (500 / (2 * s.camera.position.distanceTo(s.controls.target) * TAN)) * h) : L.el.classList.contains('cr') ? L.bw / 2 + (narrow ? 5 : 10) : 0, up = narrow && L.el.classList.contains('colT') ? -17 : 0, dy = L.bh / 2 + 8, dx = L.bw / 2 + 9; // .cr: to the right of its point; on a phone the mouse's (.mo) go left of its 500 µm column, where there is room
+    const spots = L.dot ? [[0, -dy], [0, dy], [dx, 0], [-dx, 0], [dx, -dy], [-dx, -dy], [dx, dy], [-dx, dy]] : side ? [[side, 0], [side, 4], [side, -4]] : [[0, up], [0, dy], [0, -dy], [dx, 0], [-dx, 0]];
+    const free = ([ax, ay]) => { const x = L.sx + ax - L.bw / 2, y = L.sy + ay - L.bh / 2;
+      return x > 1 && x + L.bw < w - 1 && y > 2 && y + L.bh < h - 2 && !taken.some((t) => x < t[0] + t[2] && t[0] < x + L.bw && y < t[1] + t[3] && t[1] < y + L.bh); };
+    const k = L.spot != null && free(spots[L.spot]) ? L.spot : spots.findIndex(free); // keep the side it has, so labels do not hop about
+    L.spot = k < 0 ? null : k;
+    if (k >= 0) { const [ax, ay] = spots[k]; taken.push([L.sx + ax - L.bw / 2, L.sy + ay - L.bh / 2, L.bw, L.bh]); L.el.style.left = `${L.sx + ax}px`; L.el.style.top = `${L.sy + ay}px`; }
+    L.el.style.opacity = k < 0 ? 0 : 1;
+  }
+}
 function frame() {
   requestAnimationFrame(frame);
   if (anim) anim(); else S[active].controls.update();
@@ -804,31 +846,8 @@ function frame() {
   if (active === 'block' && block.cellMat) {
     block.cellMat.uniforms.k.value = (s.el.clientHeight * s.r.getPixelRatio()) / (2 * TAN);
     if (neuron.synMat) neuron.synMat.uniforms.k.value = block.cellMat.uniforms.k.value;
-    for (const L of block.labels) {
-      tmp.copy(L.p).applyMatrix4(block.group.matrixWorld).project(s.camera);
-      L.el.style.left = `${(tmp.x * 0.5 + 0.5) * s.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * s.el.clientHeight}px`;
-      L.el.style.opacity = block.showLabels && tmp.z < 1 ? 1 : 0;
-    }
-  } else if (block.labels) for (const L of block.labels) L.el.style.opacity = 0;
-  if (cmp.mat) {
-    cmp.mat.uniforms.k.value = (S.cmp.el.clientHeight * S.cmp.r.getPixelRatio()) / (2 * TAN);
-    for (const L of cmp.labels) { tmp.copy(L.p).project(S.cmp.camera);
-      L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.cmp.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.cmp.el.clientHeight}px`;
-      L.el.style.opacity = active === 'cmp' && cmp.showLabels && !anim ? 1 : 0; }
   }
-  for (const syn of Object.values(syns)) if (syn.labels) for (const L of syn.labels) {
-    tmp.copy(L.p).applyMatrix4(block.group.matrixWorld).project(S.block.camera);
-    L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
-    L.el.style.opacity = active === 'block' && syn.showLabels && !anim ? 1 : 0;
-  }
-  for (const rec of Object.values(recs)) if (rec.labels) {
-    for (const L of rec.labels) { tmp.copy(L.p).applyMatrix4(rec.group.matrixWorld).project(S.block.camera);
-      L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
-      L.el.style.opacity = active === 'block' && rec.showLabels && !anim ? 1 : 0; }
-    for (const [B, on] of [[rec.badgeEl, rec.badge], [rec.tagEl, rec.tag]]) { tmp.copy(B.p).applyMatrix4(rec.group.matrixWorld).project(S.block.camera);
-      B.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.block.el.clientWidth}px`; B.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.block.el.clientHeight}px`;
-      B.el.style.opacity = active === 'block' && on && !anim ? 1 : 0; }
-  }
+  if (cmp.mat) cmp.mat.uniforms.k.value = (S.cmp.el.clientHeight * S.cmp.r.getPixelRatio()) / (2 * TAN);
   const ring = $('pick');
   if (STEPS[step]?.explore && !explore.open && explore.sel >= 0 && neuron.syn && !anim) {
     tmp.fromBufferAttribute(neuron.syn.geometry.attributes.position, explore.sel).applyMatrix4(neuron.syn.matrixWorld).project(s.camera);
@@ -838,20 +857,15 @@ function frame() {
     const d = s.camera.position.distanceTo(s.controls.target), n = Math.min(1, d / 100);
     if (Math.abs(s.camera.near - n) > n * 0.05) { s.camera.near = n; s.camera.far = Math.max(1e4, d * 2e3); s.camera.updateProjectionMatrix(); }
   }
-  if (brain.sideLabels) for (const L of brain.sideLabels) {
-    tmp.copy(L.p).project(S.brain.camera);
-    L.el.style.left = `${(tmp.x * 0.5 + 0.5) * S.brain.el.clientWidth}px`; L.el.style.top = `${(-tmp.y * 0.5 + 0.5) * S.brain.el.clientHeight}px`;
-    L.el.style.opacity = active === 'brain' && brain.showSides && !anim ? 1 : 0;
-  }
   s.r.render(s.scene, s.camera);
-  updateScale();
+  placeLabels(); updateScale();
 }
 
 async function main() {
   makeScene('brain', $('stageBrain'), 0.05, 5000);
   makeScene('block', $('stageBlock'), 1, 1e6);
   makeScene('cmp', $('stageCmp'), 10, 1e5);
-  resize(); addEventListener('resize', resize);
+  resize(); new ResizeObserver(resize).observe($('stageBrain')); // also fires when a scrollbar appears, which a window resize does not
   S.brain.controls.minDistance = distFor(1.5, S.brain.camera); S.brain.controls.maxDistance = 900;
   S.block.controls.minDistance = 0.005; S.block.controls.maxDistance = 40000;
   S.cmp.controls.minDistance = 50; S.cmp.controls.maxDistance = 20000;
