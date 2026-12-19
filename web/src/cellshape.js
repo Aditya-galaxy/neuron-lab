@@ -1,4 +1,4 @@
-// The Cortex tour's cell shapes: Draco files written by scripts/pack_meshes.py (14 bits per axis).
+// The Cortex tour's cell shapes: Draco files written by scripts/build_cells.py (14 bits per axis).
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
 const draco = new DRACOLoader(); draco.setDecoderPath('/draco/'); draco.setDecoderConfig({ type: 'wasm' });
