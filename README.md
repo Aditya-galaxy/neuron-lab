@@ -14,7 +14,7 @@ npm --prefix web run dev                                  # http://localhost:528
 Rebuild the data (≈10 min, downloads ~500 MB to data/raw first — see scripts/build_data.py):
 ```
 uv sync && uv run python scripts/build_data.py
-uv run --no-project --with numpy --with DracoPy python scripts/pack_meshes.py   # packs the cell shapes the site loads, and checks them
+uv run --no-project --with "numpy<2.3" --with scipy --with pymeshlab --with DracoPy python scripts/build_cells.py   # the cell shapes the site loads, from the fine meshes
 uv run python scripts/proof_roots.py && uv run python scripts/build_synapses_all.py   # synapse scenes (~2 min each)
 uv run python scripts/build_molecules.py                                             # PDB structures
 ```
@@ -24,7 +24,7 @@ Firebase Hosting, site `neuronlab` in project `talkthrough-hybrid` (config in we
 ```
 cd web && npx vite build && npx firebase-tools deploy --only hosting:neuronlab --project talkthrough-hybrid
 ```
-A first visit to the Cortex tour downloads about 10 MB of data (7.4 MB of it the 148 cell shapes; it was 16.9 MB as sent before packing); data files are cached for a day.
+A first visit to the Cortex tour downloads about 11 MB of data (8.3 MB of it the 148 cell shapes); data files are cached for a day.
 
 ## Controls
 Drag to rotate, scroll to zoom, click a neuron for details. Space = play, 1/2/3 = view mode, R = reset.
@@ -357,9 +357,19 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
 - With "reduce motion" set in the system, the camera jumps instead of gliding.
 - Fixed: "Another random one" did nothing once a synapse was open; on screens with a visible scrollbar, labels sat up to 15 px off the picture.
 
-### Cell shapes of the Cortex tour, packed
+### Cell shapes of the Cortex tour
 
-`scripts/pack_meshes.py` writes `data/cells/*.drc` (Draco, 14 bits per axis) from `data/meshes/*.bin`, which stays in the repo but is not deployed. All 2,071,844 triangles are kept; points move at most 0.036 µm per axis; 0.32% of the points that have a shading direction turn by more than 15°. About 41% of the points have no direction at all, before and after: the earlier simplification to 14,000 triangles per cell flattened thin branches into two-sided ribbons. `cellshape.js` joins the points Draco repeats, so there are no seams.
+`scripts/build_cells.py` makes `data/cells/*.drc` from the fine meshes in `data/hires3` (53.5 million triangles, 927 MB, local only): seams joined, a tenth of the triangles kept with the topology and only the mesh's own points, then Draco at 14 bits per axis. Checked against the fine meshes, as the browser rebuilds them:
+
+| | now | first version |
+|---|---|---|
+| Triangles | 5.3 million | 2.1 million |
+| Surface area, share of the fine mesh (median; range) | 0.94; 0.80 to 1.20 | 0.38; 0.20 to 0.62 |
+| Points with no shading direction (flattened) | 0.7% | 41.6% |
+| Fine surface more than 5 µm from the shape | under 0.01% | 10.1% |
+| Surface more than 1 µm from any real one | 0.1% | 1.5% |
+
+Small bumps and spines are smoothed over. The first version (`data/meshes`) is used only by the figure renderer. Every build drops `hires*`, `meshes` and `test` from `dist`, and `firebase.json` ignores them.
 
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse

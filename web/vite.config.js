@@ -15,4 +15,9 @@ const devSave = {
     });
   },
 };
-export default defineConfig({ plugins: [devSave], build: { rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html'), zoom: path.resolve(__dirname, 'zoom.html') } } } });
+// local-only data (927 MB of fine meshes among it) is copied with public/ and must never reach the site: drop it from every build
+const dropLocal = {
+  name: 'drop-local-data', apply: 'build',
+  closeBundle() { const d = path.resolve(__dirname, 'dist'); for (const f of ['data/hires', 'data/hires2', 'data/hires3', 'data/meshes', 'test']) fs.rmSync(path.join(d, f), { recursive: true, force: true }); },
+};
+export default defineConfig({ plugins: [devSave, dropLocal], build: { rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html'), zoom: path.resolve(__dirname, 'zoom.html') } } } });

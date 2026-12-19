@@ -197,7 +197,7 @@ async function loadMeshes(ids) {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundsTree();
     const shade = 0.82 + 0.18 * ((i * 2654435761) % 1000) / 1000;
-    const matFluor = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+    const matFluor = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
     const matSolid = new THREE.MeshStandardMaterial({ color: new THREE.Color(shade, shade * 0.99, shade * 0.95), roughness: 0.55, metalness: 0, transparent: true });
     const mesh = new THREE.Mesh(g, matFluor); mesh.userData.i = i;
     meshes.push({ i, mesh, matFluor, matSolid, shade });
