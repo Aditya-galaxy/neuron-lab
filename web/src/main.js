@@ -2,6 +2,7 @@
 // Units: micrometres. Data y = cortical depth (pia -> white matter); the root group flips it so the surface is up.
 import * as THREE from 'three';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { loadShape, doneWithShapes } from './cellshape.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast; // fast picking on the 148 detailed neuron meshes
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -191,11 +192,9 @@ async function buildEM() {
 async function loadMeshes(ids) {
   let done = 0;
   const one = async (i) => {
-    const buf = await (await fetch(`/data/meshes/${i}.bin`)).arrayBuffer();
-    const [nv, nf] = new Uint32Array(buf, 0, 2);
+    const { pos, idx } = await loadShape(i);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, 8, nv * 3), 3));
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, 8 + nv * 12, nf * 3), 1));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundsTree();
     const shade = 0.82 + 0.18 * ((i * 2654435761) % 1000) / 1000;
     const matFluor = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -206,6 +205,7 @@ async function loadMeshes(ids) {
     ++done; updateStats(done < ids.length ? ` · loading shapes ${done}/${ids.length}` : '');
   };
   for (let k = 0; k < ids.length; k += 8) await Promise.all(ids.slice(k, k + 8).map(one));
+  doneWithShapes();
   refreshVisibility();
 }
 
