@@ -330,7 +330,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const targets = [somas, ...meshes.filter((m) => m.mesh.visible).map((m) => m.mesh)];
+  const targets = [...(somas.visible ? [somas] : []), ...meshes.filter((m) => m.mesh.visible).map((m) => m.mesh)];
   const hit = ray.intersectObjects(targets, false).find((h) => h.object !== somas || visible(h.instanceId));
   if (P.placing) { // drop the probe where you clicked: on the cell you hit, or where the ray crosses the plane through the view centre
     if (hit) { placeProbe(root.worldToLocal(hit.point.clone()).toArray()); return; }
