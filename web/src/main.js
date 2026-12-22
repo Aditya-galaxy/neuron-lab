@@ -76,23 +76,40 @@ const outDeg = [], inDeg = [];
 // ---------- load ----------
 async function bin(url, T) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return new T(await r.arrayBuffer()); }
 async function load() {
-  const meta = await (await fetch('/data/neurons.json')).json();
+  // the cells and their connections (0.3 MB) are enough to show and explore; everything else follows behind them
+  const [meta, e] = await Promise.all([fetch('/data/neurons.json').then((r) => { if (!r.ok) throw new Error('neurons.json ' + r.status); return r.json(); }), bin('/data/edges.bin', Uint32Array)]);
   N = meta.neurons; NN = N.length; BINS = meta.bins;
-  act = await bin('/data/activity.bin', Uint8Array);
-  edges = await bin('/data/edges.bin', Uint32Array); nE = edges.length / 3;
+  edges = e; nE = edges.length / 3;
   for (let i = 0; i < NN; i++) { outDeg[i] = 0; inDeg[i] = 0; }
   for (let k = 0; k < nE; k++) { outDeg[edges[3 * k]]++; inDeg[edges[3 * k + 1]]++; }
   statsBase = `${NN.toLocaleString()} neurons · ${meta.meshes} full shapes · ${nE.toLocaleString()} connections`; updateStats();
   $('scrub').max = BINS - 0.01;
 
   buildSomas(); buildEdges(); buildPulses(); buildLayerGuides();
-  await buildEM();
-  applyMode('fluor', true);
+  applyMode(S.mode, true);
   ready = true;
   $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 600);
-  loadMeshes(N.filter((n) => n.mesh).map((n) => n.i));
-  loadSynapseIndex();
+  loadSynapseIndex().catch((err) => console.error(err));
+  loadRest(N.filter((n) => n.mesh).map((n) => n.i));
 }
+
+// What is still on its way, or did not arrive, in a small line above the controls
+const pend = { activity: 'activity', em: 'tissue image', shapes: 'cell shapes' }, failed = [];
+function showPending() {
+  const w = Object.values(pend), t = [w.length ? `Loading ${w.join(' · ')}` : '', failed.length ? `Could not load ${failed.join(', ')}. Reload to try again.` : ''].filter(Boolean).join(' · ');
+  $('pending').textContent = t; $('pending').classList.toggle('hidden', !t);
+}
+async function loadRest(ids) {
+  const part = async (key, job) => { const name = pend[key]; try { await job(); } catch (err) { failed.push(key === 'shapes' ? 'some cell shapes' : name); console.error(err); } delete pend[key]; showPending(); };
+  showPending();
+  await part('activity', async () => {
+    const x = await bin('/data/activity.bin', Uint8Array); if (x.length !== NN * BINS) throw new Error('activity.bin is incomplete');
+    act = x; if (P.center) updateProbe();
+  });
+  await part('em', async () => { await buildEM(); styleEM(); emPlane.visible = S.show.em; });
+  await part('shapes', () => loadMeshes(ids));
+}
+const noActivity = () => (pend.activity ? 'Activity is still loading…' : 'Activity could not be loaded.');
 
 function buildSomas() {
   const geo = new THREE.IcosahedronGeometry(5.5, 1);
@@ -201,12 +218,15 @@ async function loadMeshes(ids) {
     const matSolid = new THREE.MeshStandardMaterial({ color: new THREE.Color(shade, shade * 0.99, shade * 0.95), roughness: 0.55, metalness: 0, transparent: true });
     const mesh = new THREE.Mesh(g, matFluor); mesh.userData.i = i;
     meshes.push({ i, mesh, matFluor, matSolid, shade });
+    mesh.visible = S.show.meshes && visible(i);
     root.add(mesh); styleMesh(meshes[meshes.length - 1]);
-    ++done; updateStats(done < ids.length ? ` · loading shapes ${done}/${ids.length}` : '');
+    pend.shapes = `cell shapes ${++done} of ${ids.length}`; showPending();
   };
-  for (let k = 0; k < ids.length; k += 8) await Promise.all(ids.slice(k, k + 8).map(one));
+  let lost = 0; // one shape that fails must not stop the others
+  for (let k = 0; k < ids.length; k += 8) for (const q of await Promise.allSettled(ids.slice(k, k + 8).map(one))) if (q.status === 'rejected') { lost++; console.error(q.reason); }
   doneWithShapes();
   refreshVisibility();
+  if (lost) throw new Error(`${lost} of ${ids.length} shapes did not load`);
 }
 
 // ---------- modes ----------
@@ -218,13 +238,14 @@ const MODES = {
   tissue: { bg: 0x120807, emOpacity: 0.55, emTint: [1.0, 0.78, 0.72], bloom: 0.25, activity: false, fog: 0x2a1512,
     note: 'Approximate fresh gray matter: pinkish-beige; unstained cells are nearly transparent, so shapes are shown faintly.' },
 };
+function styleEM() { const M = MODES[S.mode]; if (emPlane) { emPlane.material.uniforms.opacity.value = M.emOpacity; emPlane.material.uniforms.tint.value.setRGB(...M.emTint); } }
 function applyMode(mode, silent) {
   S.mode = mode; const M = MODES[mode];
   document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
   scene.background = new THREE.Color(M.bg);
   scene.fog = M.fog ? new THREE.FogExp2(M.fog, 0.00045) : null;
   bloom.strength = M.bloom;
-  if (emPlane) { emPlane.material.uniforms.opacity.value = M.emOpacity; emPlane.material.uniforms.tint.value.setRGB(...M.emTint); }
+  styleEM();
   S.show.activity = M.activity; $('showActivity').checked = M.activity;
   meshes.forEach(styleMesh);
   if (!silent) toast(M.note);
@@ -240,7 +261,7 @@ function styleMesh(m) {
 }
 
 // ---------- per-frame colouring ----------
-function a(i, t) { const b0 = Math.floor(t) % BINS, b1 = (b0 + 1) % BINS, f = t - Math.floor(t);
+function a(i, t) { if (!act) return 0; const b0 = Math.floor(t) % BINS, b1 = (b0 + 1) % BINS, f = t - Math.floor(t);
   return (act[i * BINS + b0] * (1 - f) + act[i * BINS + b1] * f) / 255; }
 const _c = new THREE.Color(), _hsl = new THREE.Color();
 function baseColor(i, out) {
@@ -250,7 +271,7 @@ function baseColor(i, out) {
   return S.mode === 'fluor' ? out.copy(GCAMP) : out.setRGB(0.85, 0.85, 0.82);
 }
 function intensity(i) {
-  if (!S.show.activity) return S.mode === 'fluor' ? 0.35 : 0.28;
+  if (!S.show.activity || !act) return S.mode === 'fluor' ? 0.08 : 0.28; // brighter, 12,894 glowing cells merge into one white block
   const x = a(i, S.t); return S.mode === 'fluor' ? 0.04 + 1.8 * x * x * x : 0.2 + 0.9 * x * x;
 }
 const selPartners = new Set();
@@ -373,6 +394,7 @@ function drawSpark() {
   if (S.selected < 0) return;
   const c = $('spark'), x = c.getContext('2d'), W = c.width, H = c.height, i = S.selected;
   x.clearRect(0, 0, W, H);
+  if (!act) { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '11px system-ui'; x.fillText(noActivity(), 6, H / 2 + 4); return; }
   x.strokeStyle = '#5dff8a'; x.lineWidth = 1.5; x.beginPath();
   for (let b = 0; b < BINS; b++) { const px = (b / (BINS - 1)) * W, py = H - 6 - (act[i * BINS + b] / 255) * (H - 12); b ? x.lineTo(px, py) : x.moveTo(px, py); }
   x.stroke();
@@ -512,7 +534,7 @@ function placeProbe(c) { P.center = c; updateProbe(); }
 function updateProbe() {
   if (!P.center || !ready) return;
   P.g ||= createProbeGraphics(root);
-  P.res = analyzeProbe({ N, act, BINS, edges, nE }, P.center, P.r);
+  P.res = analyzeProbe({ N, act: act || new Uint8Array(NN * BINS), BINS, edges, nE }, P.center, P.r);
   P.set = new Set(P.res.inside.map((c) => c.i));
   P.g.set(P.center, P.r, P.topY ??= topY());
   const R = P.res, f = (v, d = 2) => (isFinite(v) ? v.toFixed(d) : '–');
@@ -523,7 +545,7 @@ function updateProbe() {
     ['Density', R.n ? `${Math.round(R.density).toLocaleString()} recorded cells / mm³` : '–'],
     ['Connections', R.n > 1 ? `${R.conns} measured between them (${R.synapses} synapses)` : '–'],
     ['Proofread', `${R.inside.filter(({ i }) => N[i].mesh).length} of them are proofread. Measured connections always start at a proofread cell, so few proofread cells means few connections`],
-    ['Correlation', R.corrCells > 1 ? `${f(R.corr)} mean pairwise (${R.corrCells} cells)` : '–'],
+    ['Correlation', !act ? noActivity() : R.corrCells > 1 ? `${f(R.corr)} mean pairwise (${R.corrCells} cells)` : '–'],
     ['Orientation', R.ori ? `~${Math.round(R.ori.mean)}° shared preference, agreement ${f(R.ori.R)} (0 = none, 1 = all alike)` : '–'],
     ['Selectivity', R.n ? `mean OSI ${f(R.osi)}` : '–'],
   ];
@@ -535,6 +557,7 @@ function updateProbe() {
 function drawProbeChart() {
   const c = $('probeChart'), x = c.getContext('2d'), W = c.width, H = c.height, R = P.res;
   x.clearRect(0, 0, W, H); if (!R.n) return;
+  if (!act) { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '22px system-ui'; x.fillText(noActivity(), 12, H / 2); return; }
   const line = (get, col, w) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); for (let b = 0; b < BINS; b++) { const px = (b / (BINS - 1)) * W, py = H - 8 - get(b) * (H - 16); b ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); };
   R.inside.slice(0, 12).forEach(({ i }) => line((b) => act[i * BINS + b] / 255, 'rgba(255,176,77,.28)', 1.5));
   let mx = 0; for (const v of R.mean) mx = Math.max(mx, v);
@@ -547,6 +570,7 @@ $('probeR').oninput = (e) => { P.r = +e.target.value; $('probeRL').textContent =
 $('probeCells').onclick = (e) => { const b = e.target.closest('button'); if (b) select(+b.dataset.i); };
 $('probeCsv').onclick = () => {
   if (!P.res?.n) return toast('No neurons inside the probe.');
+  if (!act) return toast(noActivity());
   const head = ['neuron_id', 'layer', 'area', 'distance_um', 'x_um', 'y_depth_um', 'z_um', 'pref_orientation_deg', 'osi', 'digital_twin_fit', ...Array.from({ length: BINS }, (_, b) => `resp_bin${b + 1}`)];
   const q = (v) => (v == null ? '' : typeof v === 'number' ? +v.toPrecision(6) : String(v).replace(/,/g, ' '));
   const rows = [head, ...P.res.inside.map(({ i, d }) => { const n = N[i]; return [n.id, n.layer, n.area, d, ...n.p, n.ori, n.osi, n.fit, ...Array.from({ length: BINS }, (_, b) => act[i * BINS + b] / 255)]; })];

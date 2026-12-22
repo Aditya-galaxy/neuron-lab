@@ -17,6 +17,8 @@
   <meta property="og:image" content="https://neuronlab.web.app/img/fig-circuit.jpg" />
   <meta property="og:image:alt" content="148 proofread neurons from mouse visual cortex (MICrONS) rendered from their surface meshes" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preload" href="/data/neurons.json" as="fetch" crossorigin />
+  <link rel="preload" href="/data/edges.bin" as="fetch" crossorigin />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -164,6 +166,7 @@
     <p id="handHint">Pinch thumb + index and move to rotate · pinch with both hands to zoom</p>
   </div>
   <div id="toast" class="hidden"></div>
+  <div id="pending" class="hidden"></div>
   <div id="loading"><div class="spinner"></div><p id="loadText">Loading cortex…</p></div>
 
   <script type="module" src="/src/main.js"></script>

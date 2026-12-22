@@ -371,6 +371,10 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
 
 Small bumps and spines are smoothed over. The first version (`data/meshes`) is used only by the figure renderer. Every build drops `hires*`, `meshes` and `test` from `dist`, and `firebase.json` ignores them.
 
+### Loading order of the Cortex tour
+
+The page opens as soon as the cell positions and connections are in (0.3 MB); activity, the tissue image and the cell shapes follow in that order, named in a line above the controls. Until activity arrives, cells have one even brightness and the panels say it is still loading. A part that fails is named and does not stop the others. On a simulated 0.25 MB/s connection the first picture came after 3 to 4 seconds, against 15 before.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the
