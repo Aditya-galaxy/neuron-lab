@@ -27,6 +27,7 @@
         <button data-act="openFile">Open File…<kbd>⌘O</kbd></button>
         <button data-act="openFolder">Open OME-Zarr Folder…<kbd>⇧⌘O</kbd></button>
         <button data-act="openUrl">Open URL…<kbd>⌘L</kbd></button>
+        <button data-act="openLabels" data-need="image">Open Cell Labels…</button>
         <div class="sub"><button class="subtop">Open Sample</button><div class="dd" id="sampleMenu"></div></div>
         <hr />
         <button data-act="expMeas" data-need="meas">Export Measurements (CSV)</button>
@@ -56,6 +57,7 @@
         <button data-act="tool-sphere" data-need="image" class="radio">Sphere Region<kbd>S</kbd></button>
         <hr />
         <button data-act="recon" data-need="image">Reconstruct Objects…</button>
+        <button data-act="fix" data-need="cells">Check and Fix Cells…</button>
         <button data-act="voxel" data-need="image">Set Voxel Size…</button>
       </div></div>
       <div class="menu"><button class="mtop">Help</button><div class="dd">
@@ -92,6 +94,7 @@
     </aside>
 
     <div id="center">
+      <div id="bigslice"></div>
       <div id="stage"></div>
       <div id="toolbar" class="hidden">
         <div class="seg" id="toolSeg">
@@ -108,6 +111,7 @@
           <button data-act="openUrl">Open URL…</button>
         </div>
         <p class="dim">or drop a file or .zarr folder here</p>
+        <p class="helloFix">Have a Cellpose or StarDist result? Drop the image and its label TIFF together to check and fix the cells, or <button data-act="practice">try it on a synthetic image</button>.</p>
         <div id="helloSamples"></div>
         <p class="fmt">TIFF (plain, ImageJ, OME-TIFF, BigTIFF) · OME-Zarr (NGFF v0.4, v0.5) · zipped .ozx · Neuroglancer precomputed by URL<br />Files are read by your browser and never uploaded. Other formats (CZI, LIF, ND2): save as OME-TIFF in Fiji or convert with <code>bioformats2raw</code>.</p>
       </div>
@@ -115,6 +119,17 @@
     </div>
 
     <aside id="vright" class="dock hidden">
+      <div id="fixBox" class="hidden">
+        <div class="fixTop"><b>Check and fix cells</b><button id="fixHelp" title="Keys and how the list works">?</button><button id="fixDone" title="Keep the corrected cells and go back to the Viewer">Done</button></div>
+        <div id="fixResume" class="hidden"></div>
+        <p id="fixHead"></p>
+        <div id="fixTools"><div class="seg"><button data-ft="select" title="Select a cell; Shift-click adds more (V)">Select</button><button data-ft="paint" title="Paint the selected cell; hold Option to erase (B)">Paint</button><button data-ft="erase" title="Erase the selected cell, or any cell if none is selected (E)">Erase</button><button data-ft="new" title="New cell: paint one that has no label (N)">New</button></div><button id="fixUndo" title="Undo (⌘Z)" aria-label="Undo">↶</button><button id="fixRedo" title="Redo (⇧⌘Z)" aria-label="Redo">↷</button></div>
+        <div id="fixBrush" class="hidden"><label>Brush radius <input type="number" id="fixR" min="0" step="any" /> <span class="segUnit">µm</span></label><label class="chk"><input type="checkbox" id="fixKeep" checked /> Never paint over other cells</label><label class="chk"><input type="checkbox" id="fixBall" /> Ball: paint several slices at once</label></div>
+        <div id="fixNow"></div>
+        <div id="fixList"></div>
+        <div class="segBtns"><button id="fixLab" class="primary" title="Corrected label image with voxel size. Opens in Fiji, napari, Cellpose">Labels TIFF</button><button id="fixCsv" title="One row per cell: position, volume, shape, intensity, and whether you checked it">Measurements CSV</button><button id="fixLogCsv" title="Every change in order: time, action, cells, place">Change log CSV</button></div>
+        <p id="fixLog" class="dim small"></p>
+      </div>
       <div class="tabs" id="rtabs">
         <button data-tab="views" class="on">Slices</button><button data-tab="meas">Measurements</button><button data-tab="objects">Objects</button><button data-tab="info">Image</button>
       </div>
@@ -143,6 +158,12 @@
           <p id="layerNote" class="dim small"></p>
           <hr />
         </div>
+        <div id="labelBox">
+          <h4>Check and fix a segmentation</h4>
+          <p class="dim small">Open the cell labels that Cellpose, StarDist or Fiji made for this image (a label TIFF). The Viewer lists the cells that look wrong, and you merge, split, delete or repaint them.</p>
+          <div class="segBtns"><button data-act="openLabels" class="primary">Open cell labels…</button></div>
+          <hr />
+        </div>
         <div id="segBox" class="hidden">
           <h4>Reconstruct from the image</h4>
           <p class="dim small">Segment bright structures (nuclei, cells, puncta) into separate 3D objects and measure them. Runs on this computer.</p>
@@ -161,6 +182,7 @@
           <button id="segRun" class="primary">Reconstruct</button>
           <p id="segSum" class="small"></p>
           <div id="segRes" class="hidden">
+            <div id="fixRow" class="segBtns"><button id="fixStart" class="primary">Check and fix cells</button></div>
             <label class="chk"><input type="checkbox" id="segShow" checked /> Surfaces <input type="range" id="segOp" min="0.2" max="1" step="0.05" value="1" title="Opacity" /></label>
             <label class="chk"><input type="checkbox" id="segVol" checked /> Image</label>
             <label class="chk" title="Show only the selected object in 3D"><input type="checkbox" id="segOnly" /> Only selected</label>
@@ -210,6 +232,17 @@
     </table>
     <div class="dlgBtns"><button data-close class="primary">Close</button></div>
   </dialog>
+  <dialog id="fixDlg">
+    <h3>Check and fix cells</h3>
+    <table class="keys">
+      <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Next, previous cell on the list</td></tr><tr><td><kbd>↵</kbd></td><td>Looks right (or split, while placing points)</td></tr>
+      <tr><td><kbd>M</kbd></td><td>Merge the selected cells (Shift-click to select more)</td></tr><tr><td><kbd>K</kbd></td><td>Split at points you click</td></tr><tr><td><kbd>X</kbd></td><td>Delete</td></tr>
+      <tr><td><kbd>V</kbd> <kbd>B</kbd> <kbd>E</kbd> <kbd>N</kbd></td><td>Select, paint, erase, new cell</td></tr><tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Smaller, larger brush</td></tr><tr><td><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></td><td>Undo, redo</td></tr>
+      <tr><td>Scroll · <kbd>↑</kbd> <kbd>↓</kbd></td><td>Step through slices</td></tr><tr><td>Pinch · ⌘-scroll</td><td>Zoom</td></tr><tr><td>Drag · Space-drag</td><td>Move the slice (with Space while painting)</td></tr><tr><td><kbd>H</kbd> <kbd>0</kbd></td><td>Hide or show the cells; fit the slice</td></tr>
+    </table>
+    <p class="dim small">The list is a guess from size, shape, brightness and contact with neighbours, compared with the other cells in this image. It misses some errors and flags some good cells. Cells you do not touch keep their voxels and IDs. Progress is saved in this browser only.</p>
+    <div class="dlgBtns"><button data-close class="primary">Close</button></div>
+  </dialog>
   <dialog id="aboutDlg">
     <h3>Neuron Lab Viewer</h3>
     <p>Volume rendering, orthogonal slices, measurements and 3D object reconstruction for TIFF, OME-Zarr and Neuroglancer precomputed volumes, in the browser. Files are read locally and never uploaded.</p>
@@ -218,7 +251,8 @@
   </dialog>
 
   <input id="folderIn" type="file" webkitdirectory multiple hidden />
-  <input id="ozxIn" type="file" accept=".ozx,.zip,.tif,.tiff,.btf,.tf8" hidden />
+  <input id="ozxIn" type="file" accept=".ozx,.zip,.tif,.tiff,.btf,.tf8" multiple hidden />
+  <input id="labIn" type="file" accept=".tif,.tiff,.btf,.tf8" hidden />
   <div id="toast" class="hidden"></div>
   <script type="module" src="/src/viewer/viewer.js"></script>
 </body>

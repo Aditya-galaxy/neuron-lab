@@ -1,7 +1,7 @@
 // Opens the built pages in Chrome and uses them. Requests to other sites are blocked, so only our own files count.
 //   node checks/pages.mjs [folder]      (needs Google Chrome; set CI=1 for software rendering)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium } from 'playwright-core'; import { fixCells } from './fixcells.mjs';
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.resolve(process.argv[2] || path.join(web, 'dist'));
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => {
@@ -10,20 +10,22 @@ const server = http.createServer((q, r) => {
   r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok)); const home = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ channel: 'chrome', args: process.env.CI ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : [] });
+// a browser per check: Chrome 159 on macOS quits by itself about 30 s after a script starts it, even on an empty page
+const launch = () => chromium.launch({ channel: 'chrome', args: process.env.CI ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : [] });
 
 let failed = 0;
 function must(ok, what) { if (!ok) throw new Error(what); }
 async function check(name, url, job, { quiet = false } = {}) {
-  const t = Date.now(), wrong = [], page = await browser.newPage({ viewport: { width: 1000, height: 640 } }); page.setDefaultTimeout(150e3);
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=tour runs the checks with “tour” in the name
+  const t = Date.now(), wrong = [], browser = await launch(), page = await browser.newPage({ viewport: { width: 1000, height: 640 } }); page.setDefaultTimeout(150e3);
   await page.route((u) => u.origin !== home && u.protocol.startsWith('http'), (r) => r.abort());
   page.on('crash', () => wrong.push('the page crashed'));
   page.on('pageerror', (e) => wrong.push('page error: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && (m.location().url || home).startsWith(home)) wrong.push('console error: ' + m.text().slice(0, 200)); });
+  page.on('console', (m) => { if (quiet !== 'console' && m.type() === 'error' && (m.location().url || home).startsWith(home)) wrong.push('console error: ' + m.text().slice(0, 200)); });
   page.on('response', (r) => { if (r.url().startsWith(home) && r.status() >= 400) wrong.push(`${r.status()} ${new URL(r.url()).pathname}`); });
-  try { await job(page, () => page.goto(home + url)); if (!quiet) must(!wrong.length, [...new Set(wrong)].slice(0, 5).join('; ')); console.log(`✓ ${name} (${((Date.now() - t) / 1e3).toFixed(0)} s)`); }
+  try { await job(page, () => page.goto(home + url)); if (quiet !== true) must(!wrong.length, [...new Set(wrong)].slice(0, 5).join('; ')); console.log(`✓ ${name} (${((Date.now() - t) / 1e3).toFixed(0)} s)`); }
   catch (e) { failed++; console.log(`✗ ${name}: ${e.message.split('\n')[0]}`); }
-  await page.close();
+  await browser.close();
 }
 const opened = (page) => page.waitForFunction(() => !document.getElementById('loading'));
 
@@ -43,6 +45,8 @@ await Promise.all([
     await page.setInputFiles('#ozxIn', { name: 'small.tif', mimeType: 'image/tiff', buffer: Buffer.concat(parts) });
     await page.waitForFunction(() => window.__viewer.S.geo); const s = await page.evaluate(() => [...window.__viewer.S.geo.shape].join('×')); must(s === `${D}×${H}×${W}`, 'read as ' + s);
   }),
+
+  check('viewer checks and fixes cells, undoes, resumes and exports', '/viewer?practice', (page, open) => fixCells(page, open), { quiet: 'console' }),
 
   check('cortex tour says so when data is missing', '/tour', async (page, open) => {
     await page.route(/activity\.bin|\.drc$/, (r) => r.fulfill({ status: 404 })); await open(); await opened(page);
@@ -74,6 +78,9 @@ await check('cortex tour loads, survives a stuck download, and clicks pick what 
   await page.evaluate(() => { document.querySelector('[data-mode=em]').click(); if (document.getElementById('showSomas').checked) document.getElementById('showSomas').click(); });
   await page.mouse.click(...em.at); await page.waitForFunction(() => window.__lab.S.selected >= 0, null, { timeout: 20e3 }); // and once with a real mouse
   must(await page.locator('#info').isVisible(), 'the panel of the clicked neuron did not open');
+});
+await check('cortex tour gives a clicked neuron its finer shape', '/tour', async (page, open) => {
+  await open(); await opened(page); await page.waitForFunction(() => document.getElementById('pending').classList.contains('hidden') && window.__lab.meshes > 0); await page.evaluate(() => document.querySelector('[data-mode=em]').click());
   // the clicked neuron gets its finer shape; only the last four keep it
   const tri = (i) => page.evaluate((i) => window.__lab.triangles(i), i), idle = () => page.waitForFunction(() => document.getElementById('pending').classList.contains('hidden'));
   await idle(); const cells = await page.evaluate(async () => { window.__lab.select(-1); return (await (await fetch('/data/neurons.json')).json()).neurons.filter((x) => x.mesh).map((x) => x.i).slice(-6); });
@@ -82,6 +89,6 @@ await check('cortex tour loads, survives a stuck download, and clicks pick what 
   must(cells.slice(0, 2).every((i, k) => seen[i] > 4 * light[k]), 'a clicked neuron did not get a finer shape and then give it back: ' + JSON.stringify({ seen, now }));
   must(cells.slice(2).every((i, k) => kept[k] === seen[i]), 'the last four clicked neurons did not keep the finer shape: ' + JSON.stringify({ seen, now }));
 });
-await browser.close(); server.close();
+server.close();
 if (failed) { console.error(`\n${failed} check${failed > 1 ? 's' : ''} failed`); process.exit(1); }
 console.log('\nall page checks passed');

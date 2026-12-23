@@ -166,3 +166,21 @@ table.keys { border-collapse: collapse; width: 100%; } table.keys td { padding: 
 .cellInfo { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); } .cellInfo select { max-width: 150px; }
 .appname { display: inline-flex; align-items: center; gap: 7px; } .appname .mark { display: block; } .appname .sub { font-weight: 400; color: var(--dim); margin-left: -2px; }
 #hello .helloMark { display: block; margin: 0 auto 10px; opacity: .95; }
+
+/* check and fix cells: the slice fills the canvas, 3D sits in its corner, the side dock holds the list */
+#bigslice { display: none; position: absolute; inset: 0; } body.fixing #bigslice { display: block; } #bigslice > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+body.fixing #stage { inset: auto 10px 10px auto; width: 36%; height: 38%; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+body.fixing #toolbar, body.fixing #rtabs, body.fixing #vright > .tab { display: none; }
+.bsTop { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 8px; align-items: center; } .bsTop input { flex: 1; max-width: 340px; } .bsTop .num { min-width: 74px; text-shadow: 0 0 3px #000; }
+.bsTop button { background: rgba(35,36,39,.92); } .bsTop .seg button.on { background: #2b3a55; }
+#fixBox { padding: 10px; display: flex; flex-direction: column; flex: 1; min-height: 0; } #fixBox p { margin: 6px 0; line-height: 1.45; } #fixBox kbd { margin-left: 6px; } #fixBox .primary kbd { color: rgba(255,255,255,.8); }
+.fixTop { display: flex; gap: 6px; align-items: center; } .fixTop b { flex: 1; font-size: 13px; }
+#fixTools { display: flex; gap: 5px; margin: 4px 0; } #fixTools .seg { flex: 1; } #fixTools .seg button { padding: 3px 4px; } #fixUndo, #fixRedo { padding: 2px 8px; }
+#fixResume, #fixNow:not(:empty) { background: var(--raise); border-radius: 6px; padding: 8px 10px; margin: 6px 0; } #fixResume { border: 1px solid var(--accent); }
+#fixNow ul { margin: 6px 0; padding-left: 16px; line-height: 1.45; }
+#fixList { flex: 1 1 120px; min-height: 90px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin: 4px 0; } #fixList:empty { display: none; }
+#fixList button { display: flex; width: 100%; gap: 8px; align-items: center; background: none; border: 0; border-radius: 0; padding: 4px 8px; text-align: left; } #fixList button:hover { background: var(--hover); } #fixList button.on { background: var(--accent-bg); } #fixList span:nth-child(2) { flex: 1; }
+#fixList i { width: 9px; height: 9px; border-radius: 2px; } #fixList p { padding: 0 8px; }
+#fixBrush input[type=number] { width: 64px; }
+#labelBox h4 { margin: 2px 0 4px; font-size: 12px; font-weight: 600; } #labelBox hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0 10px; }
+#hello .helloFix { line-height: 1.5; } #hello .helloFix button { background: none; border: 0; padding: 0; color: var(--accent); } #hello .helloFix button:hover { text-decoration: underline; }

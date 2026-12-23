@@ -200,6 +200,35 @@ wrong one), set it under the dataset info; every measurement and the segmentatio
   ![Reconstructed hiPSC nuclei (cells3d, Allen Institute for Cell Science)](media/viewer-reconstruct.png)
 - Not yet: annotation with notes, saving/loading sessions, HCS plates, labels (see `docs/pro-plan.md`).
 
+### Check and fix a segmentation (first version)
+For people who already have a 3D result from Cellpose, StarDist or Fiji and spend hours correcting it. Drop the image and
+its label TIFF together (or File › Open Cell Labels), or press "try it on a synthetic image" (`/viewer?practice`).
+- **Find:** every cell is measured and compared with the others in the image. The list gives a plain reason for each: looks
+  merged (two centres joined by a neck), looks cut in two (much of its surface lies against one neighbour), in pieces,
+  very large or small, one slice thick, faint, or a bright spot with no label.
+- **Fix:** merge, split (at the neck, or at points you click), delete, paint, erase, new cell, fill between painted slices.
+  Painting never takes voxels from a neighbour unless you allow it. Undo and redo for every step.
+- **Keep:** progress is saved in the browser (IndexedDB) per image and label file, and offered when the same two files are
+  opened again. Exports: label TIFF (IDs from the file are kept, new cells get new IDs), measurements with a review
+  column, and a log of every change (time, action, cells, voxels, place).
+- Code: `web/src/viewer/cells.js` (pure functions), `fix.js` (edits and panel), `bigslice.js` (the large slice), `practice.js`.
+
+How good is the list? Tested on Cellpose 3 (cyto3) results against expert labels (IoU >= 0.5 = right):
+
+| Image | cells | wrong | flagged | flagged and wrong |
+|---|---|---|---|---|
+| *Platynereis* nuclei, 200 | 230 | 116 | 57 | 55 |
+| *Platynereis* nuclei, 000 | 69 | 42 | 28 | 27 |
+| Mouse skull nuclei, X2 | 52 | 19 | 13 | 10 |
+
+So what it flags is usually wrong (92 of 98), but it finds only about half of the wrong cells (92 of 177). Badly placed
+outlines are the main miss (6 of 41 found). Suggestions of missed cells are untested: only 2 cells were missed in these
+images, neither was suggested, and none of the 7 suggestions matched an expert-labelled nucleus. Nobody outside this project has used the tool yet.
+
+Speed: a 113 x 660 x 700 stack (52 million voxels, 230 cells) opened in 7 s, was checked in 2 s, and edits took under 0.2 s
+on an Apple laptop. Limits: the image must fit in memory (640 cubed voxels at most), one time point at a time, labels must be
+a TIFF of the same size as the image, and undo history ends when you press Done or reload.
+
 ## Human zoom (`/zoom`)
 A guided zoom from a whole human brain into a slab of human cortex, measured data throughout
 (https://neuronlab.web.app/zoom). Milestone 1 of `docs/human-zoom-plan.md`:
@@ -385,6 +414,8 @@ The dots for all 12,894 recorded cells start switched off in these two views, be
 `npm run check` in `web/` builds the site and runs both (about a minute; needs Google Chrome):
 
 - `checks/build.mjs`: no local-only files, normal size, every linked file present, the tour's data complete, and the build newer than the code. Firebase runs it before every deploy and stops the deploy if it fails.
+- `checks/fixcells.mjs` (run by `pages.mjs`): fixes all nine planted mistakes of the practice image with real clicks and compares
+  with the true cells, then undo, redo, paint, fill, reload and continue, export and read back.
 - `checks/pages.mjs`: opens the home page, human zoom, Viewer (with a small 3D TIFF) and Cortex tour in Chrome with other sites blocked. In the tour it loads all 148 shapes with one download stuck, checks that clicks never pick hidden cells, and that a clicked neuron gets its finer shape.
 
 GitHub runs them on every push (`.github/workflows/checks.yml`). It never sees files that git ignores, so only the check before a deploy can catch those.
