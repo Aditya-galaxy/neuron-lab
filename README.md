@@ -375,6 +375,10 @@ Small bumps and spines are smoothed over. The first version (`data/meshes`) is u
 
 The page opens as soon as the cell positions and connections are in (0.3 MB); activity, the tissue image and the cell shapes follow in that order, named in a line above the controls. Until activity arrives, cells have one even brightness and the panels say it is still loading. A part that fails is named and does not stop the others. On a simulated 0.25 MB/s connection the first picture came after 3 to 4 seconds, against 15 before.
 
+### Electron-microscope and Fresh tissue views
+
+The dots for all 12,894 recorded cells start switched off in these two views, because they covered the tissue; the checkbox brings them back, and each view keeps its own setting. With them off, the selected cell, its partners and the cells inside the probe still show. The tissue image is drawn darker than it was taken so the cell shapes stand out, and the selected cell is orange.
+
 ## VR
 The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the

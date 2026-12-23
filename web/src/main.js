@@ -120,13 +120,16 @@ function buildSomas() {
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 function visible(i) { return S.layersOn[N[i].layer] !== false; }
+// with the dots switched off, the selected cell, its partners and the cells in the probe still show
+function dotShown(i) { return visible(i) && (S.show.somas || i === S.selected || selPartners.has(i) || P.set.has(i)); }
 function updateSomaMatrices() {
   for (let i = 0; i < NN; i++) {
-    const n = N[i], k = !visible(i) ? 0 : i === S.selected ? 2.2 : 1;
+    const n = N[i], k = !dotShown(i) ? 0 : i === S.selected ? 2.2 : 1;
     _m.compose(_p.set(n.p[0], n.p[1], n.p[2]), _q, _s.set(k, k, k));
     somas.setMatrixAt(i, _m);
   }
   somas.instanceMatrix.needsUpdate = true;
+  somas.visible = S.show.somas || S.selected >= 0 || P.set.size > 0;
   somas.computeBoundingSphere();
 }
 
@@ -230,13 +233,15 @@ async function loadMeshes(ids) {
 }
 
 // ---------- modes ----------
+// somas: 12,894 dots would cover the tissue in the last two views, so they start off there; each view keeps the visitor's own choice
+// emTint below 1 shows the tissue image darker than it was taken, so the shapes in front of it stand out
 const MODES = {
-  fluor: { bg: 0x000000, emOpacity: 0.035, emTint: [0.5, 0.75, 0.55], bloom: 0.95, activity: true, fog: null,
+  fluor: { bg: 0x000000, emOpacity: 0.035, emTint: [0.5, 0.75, 0.55], bloom: 0.95, activity: true, somas: true, fog: null,
     note: 'Two-photon view: neurons carry GCaMP, a protein that glows green when calcium rushes in as a neuron fires.' },
-  em: { bg: 0x0c0c0d, emOpacity: 1, emTint: [1, 1, 1], bloom: 0.15, activity: false, fog: null,
-    note: 'Electron microscope view: real grayscale tissue at nanometre detail. EM sees structure only, so activity is off.' },
-  tissue: { bg: 0x120807, emOpacity: 0.55, emTint: [1.0, 0.78, 0.72], bloom: 0.25, activity: false, fog: 0x2a1512,
-    note: 'Approximate fresh gray matter: pinkish-beige; unstained cells are nearly transparent, so shapes are shown faintly.' },
+  em: { bg: 0x0c0c0d, emOpacity: 1, emTint: [0.13, 0.13, 0.13], bloom: 0.15, activity: false, somas: false, fog: null,
+    note: 'Electron microscope view: real grayscale tissue at nanometre detail. EM sees structure only, so activity is off. The tissue image is darkened so the cells stand out.' },
+  tissue: { bg: 0x120807, emOpacity: 0.55, emTint: [0.34, 0.225, 0.2], bloom: 0.25, activity: false, somas: false, fog: 0x2a1512,
+    note: 'Approximate fresh gray matter: pinkish-beige; unstained cells are nearly transparent, so shapes are shown faintly. The tissue image is darkened.' },
 };
 function styleEM() { const M = MODES[S.mode]; if (emPlane) { emPlane.material.uniforms.opacity.value = M.emOpacity; emPlane.material.uniforms.tint.value.setRGB(...M.emTint); } }
 function applyMode(mode, silent) {
@@ -247,6 +252,7 @@ function applyMode(mode, silent) {
   bloom.strength = M.bloom;
   styleEM();
   S.show.activity = M.activity; $('showActivity').checked = M.activity;
+  S.show.somas = M.somas; $('showSomas').checked = M.somas; refreshVisibility();
   meshes.forEach(styleMesh);
   if (!silent) toast(M.note);
 }
@@ -256,6 +262,7 @@ function styleMesh(m) {
   if (!fl) {
     const t = S.mode === 'tissue';
     m.matSolid.color.setRGB(t ? 0.93 : m.shade, t ? 0.78 : m.shade * 0.99, t ? 0.74 : m.shade * 0.95);
+    m.base = m.matSolid.color.clone();
     m.matSolid.opacity = t ? 0.35 : 1; m.matSolid.depthWrite = !t;
   }
 }
@@ -288,7 +295,9 @@ function colourFrame(dt) {
 
   for (const m of meshes) {
     if (S.mode === 'fluor') { baseColor(m.i, m.matFluor.color).multiplyScalar(0.55 * intensity(m.i)); if (hasSel && m.i !== S.selected && !selPartners.has(m.i)) m.matFluor.color.multiplyScalar(0.25); }
-    else m.matSolid.emissive.copy(S.show.activity ? baseColor(m.i, _c).multiplyScalar(0.8 * a(m.i, S.t) ** 2) : _c.setRGB(0, 0, 0));
+    if (m.base) m.matSolid.color.copy(m.base).multiplyScalar(!hasSel || m.i === S.selected ? 1 : selPartners.has(m.i) ? 0.5 : 0.18);
+    if (S.mode !== 'fluor' && m.i === S.selected) m.matSolid.emissive.setRGB(0.75, 0.32, 0.0); // the selected cell, in orange
+    else if (S.mode !== 'fluor') m.matSolid.emissive.copy(S.show.activity ? baseColor(m.i, _c).multiplyScalar(0.8 * a(m.i, S.t) ** 2) : _c.setRGB(0, 0, 0));
   }
 
   const col = edgeLines.geometry.attributes.color.array;
@@ -328,7 +337,8 @@ function colourFrame(dt) {
 }
 
 function refreshVisibility() {
-  somas.visible = S.show.somas; edgeLines.visible = S.show.edges; pulses.pts.visible = S.show.edges && S.show.activity;
+  if (!edgeLines) return; // a view key pressed before the cells are in
+  edgeLines.visible = S.show.edges; pulses.pts.visible = S.show.edges && S.show.activity;
   if (emPlane) emPlane.visible = S.show.em;
   for (const m of meshes) m.mesh.visible = S.show.meshes && visible(m.i);
   updateSomaMatrices();
@@ -352,7 +362,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const targets = [...(somas.visible ? [somas] : []), ...meshes.filter((m) => m.mesh.visible).map((m) => m.mesh)];
-  const hit = ray.intersectObjects(targets, false).find((h) => h.object !== somas || visible(h.instanceId));
+  const hit = ray.intersectObjects(targets, false).find((h) => h.object !== somas || dotShown(h.instanceId));
   if (P.placing) { // drop the probe where you clicked: on the cell you hit, or where the ray crosses the plane through the view centre
     if (hit) { placeProbe(root.worldToLocal(hit.point.clone()).toArray()); return; }
     // missed every cell: slide along the click ray and drop it where the most recorded cells fall inside the probe
@@ -423,7 +433,7 @@ $('scrub').oninput = (e) => { S.t = +e.target.value; };
 $('speed').onchange = (e) => { S.speed = +e.target.value; };
 $('resetBtn').onclick = () => { resetView(); select(-1); };
 for (const [id, key] of [['showSomas', 'somas'], ['showMeshes', 'meshes'], ['showEdges', 'edges'], ['showEM', 'em'], ['showActivity', 'activity']])
-  $(id).onchange = (e) => { S.show[key] = e.target.checked; refreshVisibility(); };
+  $(id).onchange = (e) => { S.show[key] = e.target.checked; if (key === 'somas') MODES[S.mode].somas = e.target.checked; refreshVisibility(); };
 $('handsBtn').onclick = async () => {
   const on = !$('handsBtn').classList.contains('on');
   $('handsBtn').classList.toggle('on', on); $('hands').classList.toggle('hidden', !on);
@@ -515,7 +525,7 @@ function probeOn(on) {
   P.placing = on; $('probeBtn').classList.toggle('on', on); document.body.classList.toggle('probing', on);
   if (on) { $('probePanel').classList.remove('hidden'); document.body.classList.add('probe'); if (!P.center && ready) { if (P.r < 100) { P.r = 100; $('probeR').value = 100; $('probeRL').textContent = '100 µm'; } placeProbe(bestSpot()); toast('Placed where the measured wiring is densest. Click anywhere to move it.', 3500); } }
 }
-function closeProbe() { probeOn(false); P.center = null; P.res = null; P.set.clear(); P.g?.hide(); $('probePanel').classList.add('hidden'); document.body.classList.remove('probe'); }
+function closeProbe() { probeOn(false); P.center = null; P.res = null; P.set.clear(); if (ready) updateSomaMatrices(); P.g?.hide(); $('probePanel').classList.add('hidden'); document.body.classList.remove('probe'); }
 const topY = () => { let m = Infinity; for (const n of N) m = Math.min(m, n.p[1]); return m - 40; };
 // start the probe on the proofread cell whose surroundings hold the most measured connections (cached)
 let _best = null;
@@ -535,7 +545,7 @@ function updateProbe() {
   if (!P.center || !ready) return;
   P.g ||= createProbeGraphics(root);
   P.res = analyzeProbe({ N, act: act || new Uint8Array(NN * BINS), BINS, edges, nE }, P.center, P.r);
-  P.set = new Set(P.res.inside.map((c) => c.i));
+  P.set = new Set(P.res.inside.map((c) => c.i)); updateSomaMatrices();
   P.g.set(P.center, P.r, P.topY ??= topY());
   const R = P.res, f = (v, d = 2) => (isFinite(v) ? v.toFixed(d) : '–');
   $('probeWhere').textContent = `At x ${Math.round(P.center[0])}, z ${Math.round(P.center[2])} µm · ${Math.round(P.center[1] - P.topY - 40)} µm below the shallowest recorded cell`;

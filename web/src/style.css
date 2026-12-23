@@ -145,4 +145,4 @@ body.gene #molPanel { display: none !important; }
   #vrBtn { bottom: 116px; } #vrBtn.no { display: none !important; }
 }
 
-@media (max-width: 700px) { #pending { bottom: 122px; } }
+@media (max-width: 700px) { #pending { bottom: 122px; } body:not(.probe) #toast { top: 100px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; } } /* below the view buttons */
