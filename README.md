@@ -380,7 +380,7 @@ The page opens as soon as the cell positions and connections are in (0.3 MB); ac
 The dots for all 12,894 recorded cells start switched off in these two views, because they covered the tissue; the checkbox brings them back, and each view keeps its own setting. With them off, the selected cell, its partners and the cells inside the probe still show. The tissue image is drawn darker than it was taken so the cell shapes stand out, and the selected cell is orange.
 
 ## VR
-The "Enter VR" button (WebXR) shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
+The "Enter VR" button (WebXR) appears only where the browser reports a VR headset; it shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the
 molecular level, grip fires a vesicle. It works in the Quest browser or Vision Pro Safari when they reach the dev
 server over the LAN (`npx vite --host`; WebXR needs https except on localhost), or in desktop Chrome with a PC headset.

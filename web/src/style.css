@@ -100,7 +100,8 @@ body.mol #synPanel { display: none !important; }
 #molPanel label.auto { display: flex; gap: 8px; align-items: center; font-size: 12.5px; margin: 6px 0 0; cursor: pointer; }
 #vrBtn { position: fixed; right: 16px; bottom: 16px; z-index: 5; font: inherit; font-size: 12.5px; background: var(--panel); color: var(--fg); border: 1px solid var(--line);
   border-radius: 5px; padding: 8px 12px; cursor: pointer; text-decoration: none; }
-#vrBtn:disabled, #vrBtn[disabled] { color: var(--dim); cursor: default; }
+#vrBtn.no { display: none !important; } /* this device has no VR */
+@media (max-width: 1010px) { #vrBtn { bottom: 78px; } } /* narrow window: above the controls, not over them */
 #probePanel { top: 52px; right: 16px; width: 330px; padding: 12px 14px; max-height: calc(100vh - 140px); overflow: auto; }
 #probePanel h2 { margin: 0 0 2px; font-size: 14px; } #probePanel .sub { margin: 0 0 8px; color: var(--dim); font-size: 12px; }
 #probePanel .close { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: var(--dim); font-size: 20px; cursor: pointer; }
@@ -142,7 +143,7 @@ body.gene #molPanel { display: none !important; }
   #bottom #play, #bottom #scrub, #bottom #t, #bottom #resetBtn { order: -1; } #t { min-width: 76px; }
   body:not(.syn):not(.mol) #info, body:not(.syn):not(.mol) #probePanel { top: 92px; bottom: auto; left: 12px; right: 12px; width: auto; max-height: 48vh; overflow: auto; } #info { z-index: 6; background: #1c1d20; } /* the cortex stays in view below */
   #bottom { gap: 8px 6px; } #bottom button, #bottom select { padding: 6px 7px; }
-  #vrBtn { bottom: 116px; } #vrBtn.no { display: none !important; }
+  #vrBtn { bottom: 116px; }
 }
 
 @media (max-width: 700px) { #pending { bottom: 122px; } body:not(.probe) #toast { top: 100px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; } } /* below the view buttons */
