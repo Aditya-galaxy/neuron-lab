@@ -1,13 +1,13 @@
 // The Cortex tour's cell shapes: Draco files written by scripts/build_cells.py (14 bits per axis).
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { fetchBytes } from './fetchbytes.js';
 
 const draco = new DRACOLoader(); draco.setDecoderPath('/draco/'); draco.setDecoderConfig({ type: 'wasm' });
 draco.setWorkerLimit(Math.min(4, navigator.hardwareConcurrency || 2));
 
 /** Positions (µm) and triangle indices of neuron i. */
 export async function loadShape(i) {
-  const r = await fetch(`/data/cells/${i}.drc`); if (!r.ok) throw new Error(`shape ${i}: ${r.status}`);
-  const buf = await r.arrayBuffer(), g = await new Promise((res, rej) => draco.decodeDracoFile(buf, res, undefined, undefined, undefined, rej));
+  const buf = await fetchBytes(`/data/cells/${i}.drc`), g = await new Promise((res, rej) => draco.decodeDracoFile(buf, res, undefined, undefined, undefined, rej));
   const p = g.attributes.position.array, src = g.index.array, n = p.length / 3;
   // Draco repeats a point where the surface touches itself; joined again here, or the shading would show seams
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];

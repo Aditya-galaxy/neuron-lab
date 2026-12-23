@@ -373,7 +373,7 @@ Small bumps and spines are smoothed over. The first version (`data/meshes`) is u
 
 ### Loading order of the Cortex tour
 
-The page opens as soon as the cell positions and connections are in (0.3 MB); activity, the tissue image and the cell shapes follow in that order, named in a line above the controls. Until activity arrives, cells have one even brightness and the panels say it is still loading. A part that fails is named and does not stop the others. On a simulated 0.25 MB/s connection the first picture came after 3 to 4 seconds, against 15 before.
+The page opens as soon as the cell positions and connections are in (0.3 MB); activity, the tissue image and the cell shapes follow in that order, named in a line above the controls. Until activity arrives, cells have one even brightness and the panels say it is still loading. A part that fails is named and does not stop the others. A download that receives nothing for 12 seconds is started again, up to three tries (`web/src/fetchbytes.js`). Shapes load eight at a time, nearest the centre of the view first, and one that hangs does not hold up the rest. On a simulated 0.25 MB/s connection the first picture came after 3 to 4 seconds, against 15 before.
 
 ### Electron-microscope and Fresh tissue views
 

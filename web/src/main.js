@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { loadShape, doneWithShapes } from './cellshape.js';
+import { fetchBytes } from './fetchbytes.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast; // fast picking on the 148 detailed neuron meshes
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -74,10 +75,11 @@ const meshes = []; // { i, mesh, matFluor, matSolid }
 const outDeg = [], inDeg = [];
 
 // ---------- load ----------
-async function bin(url, T) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return new T(await r.arrayBuffer()); }
+async function bin(url, T) { return new T(await fetchBytes(url)); }
+async function json(url) { return JSON.parse(new TextDecoder().decode(await fetchBytes(url))); }
 async function load() {
   // the cells and their connections (0.3 MB) are enough to show and explore; everything else follows behind them
-  const [meta, e] = await Promise.all([fetch('/data/neurons.json').then((r) => { if (!r.ok) throw new Error('neurons.json ' + r.status); return r.json(); }), bin('/data/edges.bin', Uint32Array)]);
+  const [meta, e] = await Promise.all([json('/data/neurons.json'), bin('/data/edges.bin', Uint32Array)]);
   N = meta.neurons; NN = N.length; BINS = meta.bins;
   edges = e; nE = edges.length / 3;
   for (let i = 0; i < NN; i++) { outDeg[i] = 0; inDeg[i] = 0; }
@@ -191,8 +193,9 @@ function buildLayerGuides() {
 }
 
 async function buildEM() {
-  const info = await (await fetch('/data/em_slice.json')).json();
-  const tex = await new THREE.TextureLoader().loadAsync('/data/em_slice.jpg');
+  const info = await json('/data/em_slice.json');
+  const pic = URL.createObjectURL(new Blob([await fetchBytes('/data/em_slice.jpg')], { type: 'image/jpeg' }));
+  const tex = await new THREE.TextureLoader().loadAsync(pic).finally(() => URL.revokeObjectURL(pic));
   tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const w = info.max[0] - info.min[0], h = info.max[1] - info.min[1];
   const mat = new THREE.ShaderMaterial({
@@ -225,8 +228,11 @@ async function loadMeshes(ids) {
     root.add(mesh); styleMesh(meshes[meshes.length - 1]);
     pend.shapes = `cell shapes ${++done} of ${ids.length}`; showPending();
   };
-  let lost = 0; // one shape that fails must not stop the others
-  for (let k = 0; k < ids.length; k += 8) for (const q of await Promise.allSettled(ids.slice(k, k + 8).map(one))) if (q.status === 'rejected') { lost++; console.error(q.reason); }
+  // eight at a time; whenever one is in (or has failed), the next to start is the one whose cell lies nearest the centre of the view
+  let lost = 0; const left = new Set(ids), c = new THREE.Vector3(), centre = () => root.worldToLocal(c.copy(controls.target));
+  const next = () => { const q = centre(); let best, bd = Infinity; for (const i of left) { const p = N[i].p, d = (p[0] - q.x) ** 2 + (p[1] - q.y) ** 2 + (p[2] - q.z) ** 2; if (d < bd) { bd = d; best = i; } } left.delete(best); return best; };
+  const line = async () => { while (left.size) { const i = next(); try { await one(i); } catch (err) { lost++; console.error(err); } } };
+  await Promise.all(Array.from({ length: 8 }, line));
   doneWithShapes();
   refreshVisibility();
   if (lost) throw new Error(`${lost} of ${ids.length} shapes did not load`);
