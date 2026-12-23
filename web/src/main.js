@@ -125,8 +125,10 @@ function visible(i) { return S.layersOn[N[i].layer] !== false; }
 // with the dots switched off, the selected cell, its partners and the cells in the probe still show
 function dotShown(i) { return visible(i) && (S.show.somas || i === S.selected || selPartners.has(i) || P.set.has(i)); }
 function updateSomaMatrices() {
+  // in the tissue views the marker ball would cover the selected cell's real body
+  const bare = S.mode !== 'fluor' && meshes.some((m) => m.i === S.selected && S.show.meshes && visible(m.i)) ? S.selected : -1;
   for (let i = 0; i < NN; i++) {
-    const n = N[i], k = !dotShown(i) ? 0 : i === S.selected ? 2.2 : 1;
+    const n = N[i], k = !dotShown(i) || i === bare ? 0 : i === S.selected ? 2.2 : 1;
     _m.compose(_p.set(n.p[0], n.p[1], n.p[2]), _q, _s.set(k, k, k));
     somas.setMatrixAt(i, _m);
   }
@@ -212,6 +214,21 @@ async function buildEM() {
   root.add(emPlane);
 }
 
+// The neuron someone selects gets a finer shape (about 200 KB). The last few stay; older ones go back to the light shape.
+const FINE_KEPT = 4, fine = []; let fineAsked = 0;
+async function refine(i) {
+  const m = meshes.find((x) => x.i === i); if (!m) return; // no 3D shape, or not here yet: loadMeshes calls again
+  if (m.light) { fine.splice(fine.indexOf(m), 1); fine.push(m); return; }
+  if (m.asked) return; m.asked = true; fineAsked++; pend.fine = 'finer shape'; showPending();
+  try {
+    const { pos, idx } = await loadShape(i, 'fine'), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); // no search tree: only a click ever looks through it
+    m.light = m.mesh.geometry; m.mesh.geometry = g; fine.push(m);
+    while (fine.length > FINE_KEPT) { const k = fine.findIndex((x) => x.i !== S.selected), [old] = fine.splice(k, 1); old.mesh.geometry.dispose(); old.mesh.geometry = old.light; old.light = null; }
+  } catch (err) { console.warn(err); if (S.selected === i) toast('The finer shape did not load; this is the lighter one.', 3500); }
+  m.asked = false; if (!--fineAsked) { delete pend.fine; if (!pend.shapes) doneWithShapes(); showPending(); }
+}
+
 async function loadMeshes(ids) {
   let done = 0;
   const one = async (i) => {
@@ -225,7 +242,7 @@ async function loadMeshes(ids) {
     const mesh = new THREE.Mesh(g, matFluor); mesh.userData.i = i;
     meshes.push({ i, mesh, matFluor, matSolid, shade });
     mesh.visible = S.show.meshes && visible(i);
-    root.add(mesh); styleMesh(meshes[meshes.length - 1]);
+    root.add(mesh); styleMesh(meshes[meshes.length - 1]); if (S.selected === i) { updateSomaMatrices(); refine(i); }
     pend.shapes = `cell shapes ${++done} of ${ids.length}`; showPending();
   };
   // eight at a time; whenever one is in (or has failed), the next to start is the one whose cell lies nearest the centre of the view
@@ -233,7 +250,7 @@ async function loadMeshes(ids) {
   const next = () => { const q = centre(); let best, bd = Infinity; for (const i of left) { const p = N[i].p, d = (p[0] - q.x) ** 2 + (p[1] - q.y) ** 2 + (p[2] - q.z) ** 2; if (d < bd) { bd = d; best = i; } } left.delete(best); return best; };
   const line = async () => { while (left.size) { const i = next(); try { await one(i); } catch (err) { lost++; console.error(err); } } };
   await Promise.all(Array.from({ length: 8 }, line));
-  doneWithShapes();
+  if (!fineAsked) doneWithShapes();
   refreshVisibility();
   if (lost) throw new Error(`${lost} of ${ids.length} shapes did not load`);
 }
@@ -302,7 +319,7 @@ function colourFrame(dt) {
   for (const m of meshes) {
     if (S.mode === 'fluor') { baseColor(m.i, m.matFluor.color).multiplyScalar(0.55 * intensity(m.i)); if (hasSel && m.i !== S.selected && !selPartners.has(m.i)) m.matFluor.color.multiplyScalar(0.25); }
     if (m.base) m.matSolid.color.copy(m.base).multiplyScalar(!hasSel || m.i === S.selected ? 1 : selPartners.has(m.i) ? 0.5 : 0.18);
-    if (S.mode !== 'fluor' && m.i === S.selected) m.matSolid.emissive.setRGB(0.75, 0.32, 0.0); // the selected cell, in orange
+    if (S.mode !== 'fluor' && m.i === S.selected) { if (S.mode === 'em') { m.matSolid.color.setRGB(1, 0.42, 0.08); m.matSolid.emissive.setRGB(0.16, 0.06, 0.0); } else m.matSolid.emissive.setRGB(0.75, 0.32, 0.0); } // the selected cell, in orange; little glow where the cells are solid, so its shading shows
     else if (S.mode !== 'fluor') m.matSolid.emissive.copy(S.show.activity ? baseColor(m.i, _c).multiplyScalar(0.8 * a(m.i, S.t) ** 2) : _c.setRGB(0, 0, 0));
   }
 
@@ -387,7 +404,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 function select(i) {
   S.selected = i; selPartners.clear();
   if (i >= 0) for (let k = 0; k < nE; k++) { if (edges[3 * k] === i) selPartners.add(edges[3 * k + 1]); if (edges[3 * k + 1] === i) selPartners.add(edges[3 * k]); }
-  updateSomaMatrices();
+  updateSomaMatrices(); refine(i);
   $('info').classList.toggle('hidden', i < 0);
   if (i < 0) { $('synList')?.remove(); return; }
   const n = N[i];
@@ -523,7 +540,7 @@ function updateMolHud() {
   $('capClock').textContent = ms == null ? '' : `${ms.toFixed(2)} ms after the spike (real time)`;
   if (mol.st.fusion) $('molStatus').textContent = `${mol.boundCount()} of 16 receptors have glutamate bound`;
 }
-window.__lab = { get P() { return P; }, placeProbe: (c) => placeProbe(c), analyzeProbe, rec, get controls() { return controls; }, get camera() { return camera; }, S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get gene() { return gene; }, get renderer() { return renderer; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; } };
+window.__lab = { get P() { return P; }, placeProbe: (c) => placeProbe(c), analyzeProbe, rec, get controls() { return controls; }, get camera() { return camera; }, S, select, applyMode, openSynapse, closeSynapse, get syn() { return syn; }, perf: PERF, get mol() { return mol; }, get gene() { return gene; }, get renderer() { return renderer; }, get synIndex() { return synIndex; }, get meshes() { return meshes.length; }, triangles: (i) => (meshes.find((m) => m.i === i)?.mesh.geometry.index.count ?? 0) / 3 };
 
 
 // ---------- virtual probe ----------

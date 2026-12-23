@@ -369,7 +369,9 @@ display choice); `scripts/verify_zoom_m1.py` checks it:
 | Fine surface more than 5 µm from the shape | under 0.01% | 10.1% |
 | Surface more than 1 µm from any real one | 0.1% | 1.5% |
 
-Small bumps and spines are smoothed over. The first version (`data/meshes`) is used only by the figure renderer. Every build drops `hires*`, `meshes` and `test` from `dist`, and `firebase.json` ignores them.
+Small bumps and spines are smoothed over. The first version (`data/meshes`) is used only by the figure renderer. The build never copies `hires*`, `meshes` and `test` to `dist` (`web/vite.config.js`), and `firebase.json` ignores them.
+
+**The neuron you click** gets a finer shape from `data/fine/*.drc` (`build_cells.py --fine`: half of the triangles, 0.1 to 0.4 MB each, 29.5 MB in all), so its spines show. Median surface area is 0.96 of the fine mesh (0.93 to 0.97), and under 0.1% of the surface is more than 1 µm off. The last four stay fine; older ones go back to the light shape. If the download fails, the light shape stays and a message says so. In the tissue views the marker ball is hidden for a selected cell with a 3D shape, because it covered the real cell body.
 
 ### Loading order of the Cortex tour
 
@@ -383,7 +385,7 @@ The dots for all 12,894 recorded cells start switched off in these two views, be
 `npm run check` in `web/` builds the site and runs both (about a minute; needs Google Chrome):
 
 - `checks/build.mjs`: no local-only files, normal size, every linked file present, the tour's data complete, and the build newer than the code. Firebase runs it before every deploy and stops the deploy if it fails.
-- `checks/pages.mjs`: opens the home page, human zoom, Viewer (with a small 3D TIFF) and Cortex tour in Chrome with other sites blocked. In the tour it loads all 148 shapes with one download stuck, and checks that clicks never pick hidden cells.
+- `checks/pages.mjs`: opens the home page, human zoom, Viewer (with a small 3D TIFF) and Cortex tour in Chrome with other sites blocked. In the tour it loads all 148 shapes with one download stuck, checks that clicks never pick hidden cells, and that a clicked neuron gets its finer shape.
 
 GitHub runs them on every push (`.github/workflows/checks.yml`). It never sees files that git ignores, so only the check before a deploy can catch those.
 

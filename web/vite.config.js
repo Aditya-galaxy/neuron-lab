@@ -15,9 +15,13 @@ const devSave = {
     });
   },
 };
-// local-only data (927 MB of fine meshes among it) is copied with public/ and must never reach the site: drop it from every build
-const dropLocal = {
-  name: 'drop-local-data', apply: 'build',
-  closeBundle() { const d = path.resolve(__dirname, 'dist'); for (const f of ['data/hires', 'data/hires2', 'data/hires3', 'data/meshes', 'test']) fs.rmSync(path.join(d, f), { recursive: true, force: true }); },
+// public/ is copied here rather than by Vite, because it also holds local-only data (927 MB of fine meshes) that must never reach the site
+const LOCAL = ['data/hires', 'data/hires2', 'data/hires3', 'data/meshes', 'test'];
+const copyPublic = {
+  name: 'copy-public', apply: 'build',
+  writeBundle() {
+    const from = path.resolve(__dirname, 'public');
+    fs.cpSync(from, path.resolve(__dirname, 'dist'), { recursive: true, mode: fs.constants.COPYFILE_FICLONE, filter: (f) => !LOCAL.includes(path.relative(from, f)) && !f.endsWith('.DS_Store') });
+  },
 };
-export default defineConfig({ plugins: [devSave, dropLocal], build: { rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html'), zoom: path.resolve(__dirname, 'zoom.html') } } } });
+export default defineConfig({ plugins: [devSave, copyPublic], build: { copyPublicDir: false, rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html'), zoom: path.resolve(__dirname, 'zoom.html') } } } });

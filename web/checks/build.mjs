@@ -10,7 +10,7 @@ const files = walk(dist).map((f) => ({ f, rel: path.relative(dist, f), st: fs.st
 const local = files.filter((x) => /^(data\/(hires|meshes|raw)|test\/|figures\.html)/.test(x.rel) || /\.(log|py|map)$/.test(x.rel));
 if (local.length) bad.push(`${local.length} local-only files (${mb(local.reduce((a, x) => a + x.st.size, 0))}), for example ${local[0].rel}`);
 const total = files.reduce((a, x) => a + x.st.size, 0);
-if (total > 260e6) bad.push(`the build is ${mb(total)}; it is normally about 200 MB, so something extra got in (raise this limit if it is meant)`);
+if (total > 260e6) bad.push(`the build is ${mb(total)}; it is normally about 240 MB, so something extra got in (raise this limit if it is meant)`);
 
 // the pages, and every file of ours they point to
 for (const p of ['index', 'tour', 'zoom', 'viewer', '404']) {
@@ -22,7 +22,7 @@ for (const p of ['index', 'tour', 'zoom', 'viewer', '404']) {
 // the tour's data belongs together
 if (has('data/neurons.json')) {
   const m = JSON.parse(fs.readFileSync(path.join(dist, 'data/neurons.json'))), size = (p) => files.find((x) => x.rel === p)?.st.size;
-  const want = m.neurons.filter((n) => n.mesh).map((n) => n.i), lost = want.filter((i) => !size(`data/cells/${i}.drc`));
+  const want = m.neurons.filter((n) => n.mesh).map((n) => n.i), lost = ['cells', 'fine'].flatMap((d) => want.filter((i) => !size(`data/${d}/${i}.drc`)).map((i) => `${d}/${i}`));
   if (want.length !== m.meshes) bad.push(`neurons.json promises ${m.meshes} shapes but marks ${want.length}`);
   if (lost.length) bad.push(`cell shapes missing or empty: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? '…' : ''} (${lost.length})`);
   if (size('data/activity.bin') !== m.neurons.length * m.bins) bad.push('activity.bin does not fit neurons.json');

@@ -74,6 +74,13 @@ await check('cortex tour loads, survives a stuck download, and clicks pick what 
   await page.evaluate(() => { document.querySelector('[data-mode=em]').click(); if (document.getElementById('showSomas').checked) document.getElementById('showSomas').click(); });
   await page.mouse.click(...em.at); await page.waitForFunction(() => window.__lab.S.selected >= 0, null, { timeout: 20e3 }); // and once with a real mouse
   must(await page.locator('#info').isVisible(), 'the panel of the clicked neuron did not open');
+  // the clicked neuron gets its finer shape; only the last four keep it
+  const tri = (i) => page.evaluate((i) => window.__lab.triangles(i), i), idle = () => page.waitForFunction(() => document.getElementById('pending').classList.contains('hidden'));
+  await idle(); const cells = await page.evaluate(async () => { window.__lab.select(-1); return (await (await fetch('/data/neurons.json')).json()).neurons.filter((x) => x.mesh).map((x) => x.i).slice(-6); });
+  const seen = {}; for (const i of cells) { await page.evaluate((i) => window.__lab.select(i), i); await idle(); seen[i] = await tri(i); }
+  const now = await Promise.all(cells.map(tri)), light = now.slice(0, 2), kept = now.slice(2);
+  must(cells.slice(0, 2).every((i, k) => seen[i] > 4 * light[k]), 'a clicked neuron did not get a finer shape and then give it back: ' + JSON.stringify({ seen, now }));
+  must(cells.slice(2).every((i, k) => kept[k] === seen[i]), 'the last four clicked neurons did not keep the finer shape: ' + JSON.stringify({ seen, now }));
 });
 await browser.close(); server.close();
 if (failed) { console.error(`\n${failed} check${failed > 1 ? 's' : ''} failed`); process.exit(1); }

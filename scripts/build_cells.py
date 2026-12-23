@@ -5,11 +5,14 @@ Each fine mesh is joined at its seams, its non-manifold edges and points are spl
 triangles by quadric edge collapse that keeps the topology and only reuses the mesh's own points, so thin branches stay
 tubes. Then Draco, 14 bits per axis. Every file is decoded again and checked as the browser rebuilds it (repeated points
 joined, see web/src/cellshape.js) against the fine mesh.
-  uv run --no-project --with "numpy<2.3" --with scipy --with pymeshlab --with DracoPy python scripts/build_cells.py [--check]"""
+  uv run --no-project --with "numpy<2.3" --with scipy --with pymeshlab --with DracoPy python scripts/build_cells.py [--fine] [--check]
+--fine makes data/fine/*.drc with half of the triangles: the shape the tour loads for a neuron someone clicks."""
 import json, os, sys, numpy as np, DracoPy
 from concurrent.futures import ProcessPoolExecutor
 from scipy.spatial import cKDTree
 SRC, OUT, OLD, Q, SHARE = 'web/public/data/hires3/', 'web/public/data/cells/', 'web/public/data/meshes/', 14, 0.10
+FINE = '--fine' in sys.argv
+if FINE: OUT, SHARE = 'web/public/data/fine/', 0.50
 
 def read(p):
     b = open(p, 'rb').read(); nv, nf = map(int, np.frombuffer(b, '<u4', 2))
@@ -41,13 +44,14 @@ def one(f):
     return dict(i=i, bytes=os.path.getsize(out), tri=len(F), fine_tri=len(T), area=a1 / a0, old_area=a2 / a0, flat=[fl, n], old_flat=[fl2, n2], missing=off(S, V2), old_missing=off(S, sample(*O, 200000)), false=off(V2, N), old_false=off(sample(*O, 200000), N), move=float(np.abs(V.min(0) - P.min(0)).max()))
 
 if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True)
     with ProcessPoolExecutor(4) as e: R = list(e.map(one, sorted(os.listdir(SRC), key=lambda s: int(s.split('.')[0]))))
     g = lambda k, j=None: np.array([r[k] if j is None else r[k][j] for r in R], float)
     print(f"{len(R)} shapes, {g('bytes').sum()/1e6:.1f} MB, {g('tri').sum():,.0f} triangles (fine meshes {g('fine_tri').sum():,.0f})")
     for nm, p in (('new', ''), ('old', 'old_')):
         print(f"{nm}: surface area {np.median(g(p+'area')):.2f} of the fine mesh (median; {g(p+'area').min():.2f} to {g(p+'area').max():.2f}); points without a direction {100*g(p+'flat',0).sum()/g(p+'flat',1).sum():.1f}%; "
               f"fine surface more than 1 µm from it {100*g(p+'missing',1).mean():.1f}%, more than 5 µm {100*g(p+'missing',2).mean():.2f}%; surface more than 1 µm from any real one {100*g(p+'false',1).mean():.1f}% (worst cell {100*g(p+'false',1).max():.1f}%)")
-    json.dump(R, open('data/cells_check.json', 'w'))
+    json.dump(R, open('data/fine_check.json' if FINE else 'data/cells_check.json', 'w'))
     # area: a tenth of the triangles cannot carry every bump and spine, so up to a quarter less is accepted (48 cells lie between 0.80 and 0.90);
     # lost branches would show in 'missing' (under 2% of the surface more than 5 µm away), false ones in 'false'
     bad = [r['i'] for r in R if not .75 < r['area'] < 1.35 or r['false'][1] > .03 or r['flat'][0] > .04 * r['flat'][1] or r['missing'][2] > .02]; print('ALL PASS' if not bad else f'LOOK AT {bad}')

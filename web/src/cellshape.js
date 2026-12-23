@@ -2,12 +2,15 @@
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { fetchBytes } from './fetchbytes.js';
 
-const draco = new DRACOLoader(); draco.setDecoderPath('/draco/'); draco.setDecoderConfig({ type: 'wasm' });
-draco.setWorkerLimit(Math.min(4, navigator.hardwareConcurrency || 2));
+let draco = null;
+function decoder() {
+  if (!draco) { draco = new DRACOLoader(); draco.setDecoderPath('/draco/'); draco.setDecoderConfig({ type: 'wasm' }); draco.setWorkerLimit(Math.min(4, navigator.hardwareConcurrency || 2)); }
+  return draco;
+}
 
-/** Positions (µm) and triangle indices of neuron i. */
-export async function loadShape(i) {
-  const buf = await fetchBytes(`/data/cells/${i}.drc`), g = await new Promise((res, rej) => draco.decodeDracoFile(buf, res, undefined, undefined, undefined, rej));
+/** Positions (µm) and triangle indices of neuron i; from 'fine' with five times the triangles. */
+export async function loadShape(i, from = 'cells') {
+  const buf = await fetchBytes(`/data/${from}/${i}.drc`), g = await new Promise((res, rej) => decoder().decodeDracoFile(buf, res, undefined, undefined, undefined, rej));
   const p = g.attributes.position.array, src = g.index.array, n = p.length / 3;
   // Draco repeats a point where the surface touches itself; joined again here, or the shading would show seams
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -21,4 +24,4 @@ export async function loadShape(i) {
   g.dispose();
   return { pos: pos.slice(0, m * 3), idx: Uint32Array.from(src, (k) => to[k]) };
 }
-export const doneWithShapes = () => draco.dispose(); // frees the decoder's workers
+export function doneWithShapes() { draco?.dispose(); draco = null; } // frees the decoder's workers; the next shape starts new ones
