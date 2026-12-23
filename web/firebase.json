@@ -2,6 +2,7 @@
   "hosting": {
     "site": "neuronlab",
     "public": "dist",
+    "predeploy": ["node checks/build.mjs"],
     "ignore": [
       "firebase.json",
       "**/.*",

@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "vite --port 5287 --strictPort",
     "build": "vite build",
+    "check": "npm run build && npm run check:build && npm run check:pages",
+    "check:build": "node checks/build.mjs",
+    "check:pages": "node checks/pages.mjs",
     "assets": "node scripts/copy-assets.mjs"
   },
   "dependencies": {
@@ -16,6 +19,7 @@
     "zarrita": "^0.7.7"
   },
   "devDependencies": {
+    "playwright-core": "^1.66.1",
     "vite": "^6.0.0"
   }
 }

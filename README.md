@@ -379,6 +379,14 @@ The page opens as soon as the cell positions and connections are in (0.3 MB); ac
 
 The dots for all 12,894 recorded cells start switched off in these two views, because they covered the tissue; the checkbox brings them back, and each view keeps its own setting. With them off, the selected cell, its partners and the cells inside the probe still show. The tissue image is drawn darker than it was taken so the cell shapes stand out, and the selected cell is orange.
 
+## Checks
+`npm run check` in `web/` builds the site and runs both (about a minute; needs Google Chrome):
+
+- `checks/build.mjs`: no local-only files, normal size, every linked file present, the tour's data complete, and the build newer than the code. Firebase runs it before every deploy and stops the deploy if it fails.
+- `checks/pages.mjs`: opens the home page, human zoom, Viewer (with a small 3D TIFF) and Cortex tour in Chrome with other sites blocked. In the tour it loads all 148 shapes with one download stuck, and checks that clicks never pick hidden cells.
+
+GitHub runs them on every push (`.github/workflows/checks.yml`). It never sees files that git ignores, so only the check before a deploy can catch those.
+
 ## VR
 The "Enter VR" button (WebXR) appears only where the browser reports a VR headset; it shows whichever level is open, at walk-in scale: cortex 1 m = 350 µm, synapse
 1 m = 1.4 µm, molecules 1 m = 40 nm (you stand inside the cleft). Hold a trigger to glide where you look; on the
