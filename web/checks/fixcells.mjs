@@ -50,3 +50,17 @@ export async function fixCells(page, open, keep) {
   // a label file of another size is refused in plain words
   await V(() => { const v = window.__viewer; v.openLabels({ labels: new Uint16Array(8).fill(1), shape: [2, 2, 2], name: 'other.tif', key: 'x' }); }); must(/must be the same size/.test(await page.locator('#toast').textContent()), 'no clear message for labels of another size');
 }
+
+// Loose outlines on the same practice image: every label grown by about 1 µm, as Cellpose often does
+export async function fitOutlines(page, open) {
+  await open(); await page.waitForFunction(() => window.__viewer?.seg.fix.E.N);
+  const r = await page.evaluate(async () => {
+    const v = window.__viewer, p = v.practice(), [Z, Y, X] = p.shape, L = Uint16Array.from(p.truth, (t) => t), g = L.slice(); // the true cells, grown by 2 voxels in xy and 1 in z where there is room
+    for (let z = 1; z < Z - 1; z++) for (let y = 3; y < Y - 3; y++) for (let x = 3; x < X - 3; x++) { const i = (z * Y + y) * X + x; if (L[i]) continue; for (const d of [1, -1, X, -X, 2, -2, 2 * X, -2 * X, 3, -3, 3 * X, -3 * X, 2 * X + 2, 2 * X - 2, 2 - 2 * X, -2 * X - 2, Y * X, -Y * X]) if (L[i + d]) { g[i] = L[i + d]; break; } }
+    window.P = p; const iou = () => { const l = v.seg.G.res.labels, m = new Map(v.seg.G.res.objs.map((o) => [o.id, o.fid])), a = {}, b = {}, c = {}; for (let i = 0; i < l.length; i++) { const t = p.truth[i], f = l[i] ? m.get(l[i]) : 0; if (t) a[t] = (a[t] || 0) + 1; if (f) b[f] = (b[f] || 0) + 1; if (t && t === f) c[t] = (c[t] || 0) + 1; } const s = Object.keys(a).map((k) => (c[k] || 0) / (a[k] + (b[k] || 0) - (c[k] || 0))).sort((x, y) => x - y); return { low: s[0], median: s[s.length >> 1] }; }; window.iou = iou;
+    await v.openLabels({ labels: g, shape: p.shape, name: 'grown', key: 'grown' }); return true; });
+  must(r, 'could not open the grown labels'); await page.waitForFunction(() => window.__viewer.seg.G.params?.file === 'grown' && window.__viewer.seg.fix.E.N); const before = await page.evaluate(() => window.iou()), rows = page.locator('#fixList button', { hasText: 'Loose outline' }), n = await rows.count(), hash = () => page.evaluate(() => window.__viewer.seg.G.res.labels.reduce((a, x) => (Math.imul(a, 31) + x) | 0, 7)), h0 = await hash();
+  must(n > 20, `only ${n} loose outlines listed: ` + JSON.stringify(before)); await rows.first().click(); must(await page.evaluate(() => window.__viewer.seg.fix.E.plan?.size > 0), 'no preview of the new outline'); await page.keyboard.press('f'); must((await rows.count()) === n - 1, 'a fitted cell is still listed'); await page.keyboard.press('Meta+z'); must((await rows.count()) === n && (await hash()) === h0, 'undo of one fit is not exact');
+  await rows.first().click(); await page.click('#fixNow [data-fix=fitall]'); const after = await page.evaluate(() => window.iou()); must((await rows.count()) === 0, 'loose outlines left after fitting all'); must(after.median > 0.8 && after.median > before.median + 0.2, 'fitting did not bring the outlines to the true cells: ' + JSON.stringify({ before, after })); await page.keyboard.press('Meta+z'); must((await hash()) === h0 && (await rows.count()) === n, 'undo of all fits is not exact');
+  return { n, before, after };
+}

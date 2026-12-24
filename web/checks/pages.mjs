@@ -1,7 +1,7 @@
 // Opens the built pages in Chrome and uses them. Requests to other sites are blocked, so only our own files count.
 //   node checks/pages.mjs [folder]      (needs Google Chrome; set CI=1 for software rendering)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core'; import { fixCells } from './fixcells.mjs';
+import { chromium } from 'playwright-core'; import { fixCells, fitOutlines } from './fixcells.mjs';
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.resolve(process.argv[2] || path.join(web, 'dist'));
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => {
@@ -47,6 +47,8 @@ await Promise.all([
   }),
 
   check('viewer checks and fixes cells, undoes, resumes and exports', '/viewer?practice', (page, open) => fixCells(page, open), { quiet: 'console' }),
+
+  check('viewer fits loose outlines to the image', '/viewer?practice', fitOutlines),
 
   check('cortex tour says so when data is missing', '/tour', async (page, open) => {
     await page.route(/activity\.bin|\.drc$/, (r) => r.fulfill({ status: 404 })); await open(); await opened(page);

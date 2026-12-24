@@ -2,7 +2,7 @@
 // Drawn from the same raw arrays and label image as the small slices. Coordinates handed out are voxels [z, y, x].
 const AX = { xy: [2, 1, 0], xz: [2, 0, 1], yz: [1, 0, 2] }, NAME = ['z', 'y', 'x'];
 
-export function createBigSlice(el, h) { // h: { data() -> {chans, shape, voxel, labels, color(id), focus: Set, seeds, ghost} | null, down, move, up, brush() -> µm | 0, cursor() }
+export function createBigSlice(el, h) { // h: { data() -> {chans, shape, voxel, labels, color(id), focus: Set, seeds, ghost, plan: Set} | null, down, move, up, brush() -> µm | 0, cursor() }
   const cv = document.createElement('canvas'), top = document.createElement('div'), c = cv.getContext('2d'), off = document.createElement('canvas'), oc = off.getContext('2d'); top.className = 'bsTop';
   top.innerHTML = `<div class="seg">${Object.keys(AX).map((k) => `<button data-v="${k}" class="${k === 'xy' ? 'on' : ''}">${k.toUpperCase()}</button>`).join('')}</div><input type="range" min="0" value="0" aria-label="Slice"><span class="num"></span><button data-v="fit" title="Show the whole slice (0)">Fit</button>`;
   el.append(cv, top); const V = { k: 'xy', pos: [0, 0, 0], zoom: 1, cx: 0, cy: 0, fill: 0.22, hover: null, dim: '' }, sl = top.querySelector('input'), lab = top.querySelector('span');
@@ -34,6 +34,12 @@ export function createBigSlice(el, h) { // h: { data() -> {chans, shape, voxel, 
         if (l) { p.moveTo(X, Y); p.lineTo(X, Y + sy); } if (rr) { p.moveTo(X + sx, Y); p.lineTo(X + sx, Y + sy); } if (u) { p.moveTo(X, Y); p.lineTo(X + sx, Y); } if (b) { p.moveTo(X, Y + sy); p.lineTo(X + sx, Y + sy); }
       }
       for (const [id, p] of paths) { const f = D.focus.has(id); c.strokeStyle = f ? '#fff' : `rgb(${D.color(id)})`; c.lineWidth = f ? 2.2 : 1; c.stroke(p); }
+    }
+    if (D.plan) { // a proposed outline, in yellow
+      const p = new Path2D(), q = [0, 0, 0], has = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= Hh) return false; return D.plan.has(o0 + j * st[ha] + i * st[wa]); };
+      for (const k of D.plan) { q[0] = (k / st[0]) | 0; q[1] = ((k / st[1]) | 0) % D.shape[1]; q[2] = k % D.shape[2]; if (q[fa] !== z) continue; const i = q[wa], j = q[ha], X = x0 + i * sx, Y = y0 + j * sy;
+        if (!has(i - 1, j)) { p.moveTo(X, Y); p.lineTo(X, Y + sy); } if (!has(i + 1, j)) { p.moveTo(X + sx, Y); p.lineTo(X + sx, Y + sy); } if (!has(i, j - 1)) { p.moveTo(X, Y); p.lineTo(X + sx, Y); } if (!has(i, j + 1)) { p.moveTo(X, Y + sy); p.lineTo(X + sx, Y + sy); } }
+      c.strokeStyle = '#111'; c.lineWidth = 4; c.stroke(p); c.strokeStyle = '#ffd23d'; c.lineWidth = 2; c.stroke(p);
     }
     for (const [n, s] of D.seeds.entries()) { const X = x0 + (s[wa] + 0.5) * sx, Y = y0 + (s[ha] + 0.5) * sy, near = Math.abs(s[fa] - z) < 1; c.globalAlpha = near ? 1 : 0.5; c.fillStyle = '#ffd23d'; c.beginPath(); c.arc(X, Y, 8, 0, 7); c.fill(); c.fillStyle = '#111'; c.font = '600 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n + 1, X, Y); c.globalAlpha = 1; }
     const b = h.brush(); if (b && V.hover) { c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.beginPath(); c.arc(V.hover[0], V.hover[1], Math.max(2, (b * sx) / D.voxel[wa]), 0, 7); c.stroke(); }

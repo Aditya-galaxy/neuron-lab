@@ -2,7 +2,7 @@
 // erase, add) on a large slice with a 3D view beside it. Every edit is one operation { idx, before, after }, so undo, the
 // change log and autosave all follow from it. Cells that are not touched keep their voxels and their IDs.
 import * as THREE from 'three';
-import { split, brush, fillBetween, measureCell, facts, suspicions } from './cells.js';
+import { split, brush, fillBetween, fitOutline, measureCell, facts, suspicions } from './cells.js';
 import { meshes } from './surface.js';
 import { createBigSlice } from './bigslice.js';
 import { toCSV, download } from './measure.js';
@@ -19,7 +19,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
 
   // ---------- views ----------
   const big = createBigSlice($('bigslice'), {
-    data: () => (E.on && R() ? { chans: sliceChans(), shape: S.geo.shape, voxel: S.geo.voxel, labels: E.hide ? null : R().labels, color: colorOf, focus: new Set(E.sel), seeds: E.seeds, ghost: E.stroke ? E.stroke.set : E.ghost } : null),
+    data: () => (E.on && R() ? { chans: sliceChans(), shape: S.geo.shape, voxel: S.geo.voxel, labels: E.hide ? null : R().labels, color: colorOf, focus: new Set(E.sel), seeds: E.seeds, ghost: E.stroke ? E.stroke.set : E.ghost, plan: E.plan } : null),
     brush: () => (E.tool === 'paint' || E.tool === 'erase' ? E.r : 0), cursor: () => (E.tool === 'split' ? 'cell' : 'crosshair'),
     down(p, e, axis) { if (E.tool !== 'paint' && E.tool !== 'erase') return false; const erase = E.tool === 'erase' || e.altKey;
       if (!erase && !E.sel.length && !E.fresh) { toast('Select the cell to paint first (V, then click it), or press N for a new cell.'); return false; }
@@ -53,12 +53,15 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   function hideBase(id) { const r = G.tris?.get(id); if (!r || !G.mesh) return; const ix = G.mesh.geometry.index; ix.array.fill(ix.array[r[0]], r[0], r[1]); ix.needsUpdate = true; G.tris.delete(id); } // its old surface becomes empty triangles
 
   // ---------- edits ----------
+  const fit = (id) => fitOutline(R().labels, chans()[G.chOrder[0]], S.geo.shape, S.geo.voxel, obj(id)), loose = () => (E.list ?? []).filter((x) => x.why?.[0].kind === 'outline');
+  function fitted(id, f, taken) { const L = R().labels, now = new Set(f.idx), add = f.idx.filter((i) => !L[i] && !taken?.has(i)); if (taken) for (const i of add) taken.add(i); return [[voxelsOf(id).filter((i) => !now.has(i)), 0], [add, id]]; } // never a neighbour's voxels
+  const judge = (id, fit = E.F.get(id)?.fit) => { const f = facts(R().labels, chans()[G.chOrder[0]], S.geo.shape, S.geo.voxel, obj(id)); f.fit = fit; E.F.set(id, f); return f; };
   const newId = () => { const id = ++E.next; E.fids.set(id, ++E.nextFid); return id; };
   /** changes: [[image indices, new id], …] as one step. */
   function commit(kind, changes, { note = '', mark = 'edited' } = {}) {
     const L = R().labels; let n = 0; for (const [ix, id] of changes) for (const i of ix) if (L[i] !== id) n++; if (!n && kind !== 'Looks right') return false; const missedBefore = E.missed;
     const idx = new Uint32Array(n), before = new Int32Array(n), after = new Int32Array(n); let k = 0; for (const [ix, id] of changes) for (const i of ix) if (L[i] !== id) { idx[k] = i; before[k] = L[i]; after[k++] = id; L[i] = id; }
-    const ids = new Set(before); for (const a of after) ids.add(a); ids.delete(0); const op = { kind, idx, before, after, was: [], names: [...new Set(before)].filter(Boolean).map(fid), time: new Date(), note, n, missed: missedBefore, mark };
+    const ids = new Set(before); for (const a of after) ids.add(a); ids.delete(0); const op = { kind, idx, before, after, was: [], names: [...new Set(before)].filter(Boolean).map(fid), time: new Date(), note, n, missed: missedBefore, mark, fits: new Map([...ids].map((id) => [id, E.F.get(id)?.fit])) };
     if (!n) ids.add(E.sel[0]); op.ids = [...ids]; if (!n) op.names = op.ids.map(fid);
     for (const id of ids) { op.was.push([id, E.state.get(id)]); E.state.set(id, mark); }
     E.missed = E.missed.filter((m) => { let k = 0; for (const i of m.idx) if (L[i]) k++; return k < 0.5 * m.idx.length; });
@@ -67,16 +70,17 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   }
   function centre(op) { const o = obj(op.ids[0]), g = S.geo; let p = o?.centroid; if (!p) { const [, Y, X] = g.shape; p = [0, 0, 0]; for (const i of op.idx) { p[0] += (i / (Y * X)) | 0; p[1] += ((i / X) | 0) % Y; p[2] += i % X; } p = p.map((v) => v / op.n); } return p.map((v, k) => g.origin[k] + v * g.voxel[k]); }
   function touched(op) { // re-measure the cells of one step, and re-judge them and what they touch
-    const [Z, Y, X] = S.geo.shape, bb = [Z, Y, X, -1, -1, -1], res = R(), cs = G.chOrder.map((i) => chans()[i]);
-    for (const i of op.idx) { const z = (i / (Y * X)) | 0, y = ((i / X) | 0) % Y, x = i % X; if (z < bb[0]) bb[0] = z; if (y < bb[1]) bb[1] = y; if (x < bb[2]) bb[2] = x; if (z > bb[3]) bb[3] = z; if (y > bb[4]) bb[4] = y; if (x > bb[5]) bb[5] = x; }
+    const [Z, Y, X] = S.geo.shape, box = new Map(), res = R(), cs = G.chOrder.map((i) => chans()[i]);
+    const grow = (id, z, y, x) => { if (!id) return; let bb = box.get(id); if (!bb) box.set(id, (bb = [Z, Y, X, -1, -1, -1])); if (z < bb[0]) bb[0] = z; if (y < bb[1]) bb[1] = y; if (x < bb[2]) bb[2] = x; if (z > bb[3]) bb[3] = z; if (y > bb[4]) bb[4] = y; if (x > bb[5]) bb[5] = x; };
+    for (let k = 0; k < op.idx.length; k++) { const i = op.idx[k], z = (i / (Y * X)) | 0, y = ((i / X) | 0) % Y, x = i % X; grow(op.before[k], z, y, x); grow(op.after[k], z, y, x); }
     const near = new Set(op.ids); for (const id of op.ids) for (const [n] of E.F.get(id)?.touch ?? []) near.add(n);
     if (op.idx.length) for (const id of op.ids) {
-      const old = obj(id), b = old ? bb.map((v, k) => (k < 3 ? Math.min(v, old.bbox[k]) : Math.max(v, old.bbox[k]))) : bb, m = measureCell(res.labels, cs, S.geo.shape, S.geo.voxel, id, b); hideBase(id); cache.get(id)?.dispose(); cache.delete(id); extra.delete(id);
+      const old = obj(id), bb = box.get(id) ?? old.bbox, b = old ? bb.map((v, k) => (k < 3 ? Math.min(v, old.bbox[k]) : Math.max(v, old.bbox[k]))) : bb, m = measureCell(res.labels, cs, S.geo.shape, S.geo.voxel, id, b); hideBase(id); cache.get(id)?.dispose(); cache.delete(id); extra.delete(id);
       if (!m) { res.byId.delete(id); E.F.delete(id); if (old) res.objs.splice(res.objs.indexOf(old), 1); continue; }
       const o = old ?? {}; Object.assign(o, m, { fid: E.fids.get(id) }); if (!old) { res.objs.push(o); res.byId.set(id, o); } extra.set(id, true); shape(o);
     }
-    for (const id of op.ids) if (obj(id)) { const f = facts(res.labels, cs[0], S.geo.shape, S.geo.voxel, obj(id)); E.F.set(id, f); for (const [n] of f.touch) near.add(n); }
-    for (const id of near) if (obj(id) && !op.ids.includes(id)) E.F.set(id, facts(res.labels, cs[0], S.geo.shape, S.geo.voxel, obj(id)));
+    for (const id of op.ids) if (obj(id)) { const f = judge(id, op.fits?.get(id)); for (const [n] of f.touch) near.add(n); }
+    for (const id of near) if (obj(id) && !op.ids.includes(id)) judge(id);
     G.edited = true;
   }
   function flip(from, to, key) { const op = from.pop(); if (!op) return; const L = R().labels, v = op[key]; for (let i = 0; i < op.idx.length; i++) L[op.idx[i]] = v[i];
@@ -90,6 +94,8 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
     merge(ids = E.sel) { if (ids.length < 2) return toast('Select two or more cells: click one, then Shift-click the others.'); const o = [...ids].map(obj).sort((a, b) => b.volume - a.volume), k = o[0].id; commit('Merge', o.slice(1).map((x) => [voxelsOf(x.id), k])); select([k]); },
     split() { const id = E.sel[0]; if (!id) return toast('Select the cell to split first.'); const pts = E.seeds.length >= 2 ? E.seeds : null, r = split(R().labels, S.geo.shape, S.geo.voxel, id, obj(id).bbox, pts); if (!r) return toast('Could not split it there. Put the points in different parts of the cell.');
       const made = r.parts.slice(1).map((p) => [p, newId()]); E.seeds = []; commit('Split', made, { note: { pieces: 'separate pieces', centres: 'two centres', halves: 'across the long axis', points: 'at points' }[r.how] }); tool('select'); select([id, ...made.map((m) => m[1])]); toast({ pieces: `Separated ${r.parts.length} pieces.`, centres: 'Split at the neck between its two centres.', halves: 'No neck found, so it was cut across the middle. If that is wrong, undo (⌘Z) and place points with K.', points: `Split into ${r.parts.length} at your points.` }[r.how], 4500); },
+    fit() { const id = E.sel[0]; if (!id) return toast('Select a cell first.'); const f = fit(id); if (!f || f.contrast < 2) return toast('This cell has no clear edge in the image. Use Paint and Erase instead.'); if (commit('Fit outline', fitted(id, f))) select([id]); else toast('The outline already follows the edge in the image.'); },
+    fitall() { const ids = loose().map((x) => x.id), taken = new Set(), ch = []; for (const id of ids) { const f = fit(id); if (f) ch.push(...fitted(id, f, taken)); } if (commit('Fit outlines', ch, { note: `${ids.length} cells` })) { select([]); toast(`Fitted ${ids.length} outlines. Step through a few to check them; ⌘Z undoes all of them.`, 6000); } },
     del() { if (!E.sel.length) return toast('Select a cell first.'); const ids = E.pair ? E.sel.slice(0, 1) : E.sel; /* a suggested pair: only the piece, never its neighbour */ commit('Delete', ids.map((id) => [voxelsOf(id), 0])); select([]); },
     largest() { const id = E.sel[0], r = id && split(R().labels, S.geo.shape, S.geo.voxel, id, obj(id).bbox); if (r?.how === 'pieces') { commit('Remove small pieces', r.parts.slice(1).map((p) => [p, 0])); select([id]); } },
     fill() { const id = E.sel[0], L = R().labels, v = id && fillBetween(L, S.geo.shape, S.geo.voxel, id, obj(id).bbox).filter((i) => !L[i]); if (v?.length) { commit('Fill between slices', [[v, id]]); select([id]); } else toast('Nothing to fill: the empty slices between are taken by other cells.'); },
@@ -100,7 +106,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   };
 
   // ---------- what to look at ----------
-  const HOW = { merge: 'Looks merged', split: 'Looks cut in two', pieces: 'In pieces', big: 'Very large', small: 'Very small', flat: 'One slice', dim: 'Faint', miss: 'Possibly missed' };
+  const HOW = { merge: 'Looks merged', split: 'Looks cut in two', pieces: 'In pieces', big: 'Very large', small: 'Very small', flat: 'One slice', outline: 'Loose outline', dim: 'Faint', miss: 'Possibly missed' };
   function rate() { // the to-do list: judged cells not yet handled, strongest suspicion first; an edited cell returns only if it is in pieces
     E.list = []; if (!E.N || !R()) return;
     for (const o of R().objs) { const st = E.state.get(o.id); if (st === 'ok') continue; const f = E.F.get(o.id); if (!f) continue; let w = suspicions(o, f, E.N, R().byId, E.F); if (st) w = w.filter((x) => x.kind === 'pieces'); if (w.length) E.list.push({ id: o.id, why: w, score: w[0].score + 0.05 * (w.length - 1) }); }
@@ -110,9 +116,9 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   const cur = () => E.list?.find((x) => x.id === E.cur);
   function go(it) { if (!it) return; E.cur = it.id; E.seeds = []; E.fresh = false; tool('select', true); const g = S.geo;
     if (it.miss) { E.sel = []; E.ghost = it.miss.idx; const s = Math.cbrt(it.miss.volume) * 1.3; big.show(it.miss.centroid, [s, s, s]); slices.setCross(it.miss.centroid.map(Math.round)); draw3D(); panel(); return; }
-    const o = obj(it.id), w = it.why[0].with, p = o.centroid.map((v, i) => Math.max(o.bbox[i], Math.min(o.bbox[i + 3], Math.round(v)))); select(w && obj(w) ? [it.id, w] : [it.id], it.id, true); E.pair = E.sel.length > 1; big.show(p, [0, 1, 2].map((k) => (o.bbox[k + 3] - o.bbox[k] + 1) * g.voxel[k])); slices.setCross(p); vol.setCross(...p, g.shape); panel(); frame({ bbox: E.sel.map((id) => obj(id).bbox).reduce((a, b) => a.map((v, k) => (k < 3 ? Math.min(v, b[k]) : Math.max(v, b[k])))) }); }
+    const o = obj(it.id), w = it.why[0].with, p = o.centroid.map((v, i) => Math.max(o.bbox[i], Math.min(o.bbox[i + 3], Math.round(v)))); select(w && obj(w) ? [it.id, w] : [it.id], it.id, true); E.pair = E.sel.length > 1; if (it.why[0].kind === 'outline') E.plan = new Set(fit(it.id)?.idx); big.show(p, [0, 1, 2].map((k) => (o.bbox[k + 3] - o.bbox[k] + 1) * g.voxel[k])); slices.setCross(p); vol.setCross(...p, g.shape); panel(); frame({ bbox: E.sel.map((id) => obj(id).bbox).reduce((a, b) => a.map((v, k) => (k < 3 ? Math.min(v, b[k]) : Math.max(v, b[k])))) }); }
   function next(d) { if (!E.list?.length) { E.cur = null; panel(); return; } const k = E.list.findIndex((x) => x.id === E.cur); go(E.list[k < 0 ? Math.min(E.at ?? 0, E.list.length - 1) : (k + d + E.list.length) % E.list.length]); }
-  function select(ids, item = null, quiet = false) { E.pair = false; E.sel = ids.filter((id) => obj(id)); E.ghost = null; if (item == null) { const it = E.list?.find((x) => x.id === E.sel[0]); E.cur = it ? it.id : null; } else E.cur = item; if (E.tool !== 'split') E.seeds = []; if (E.sel.length) E.fresh = false; draw3D(); panel(); big.redraw(); slices.setOverlay({ labels: R().labels, color: colorOf, sel: E.sel[0] ?? null }); if (!quiet) G.sel = E.sel[0] ?? null; }
+  function select(ids, item = null, quiet = false) { E.pair = false; E.plan = null; E.sel = ids.filter((id) => obj(id)); E.ghost = null; if (item == null) { const it = E.list?.find((x) => x.id === E.sel[0]); E.cur = it ? it.id : null; } else E.cur = item; if (E.tool !== 'split') E.seeds = []; if (E.sel.length) E.fresh = false; draw3D(); panel(); big.redraw(); slices.setOverlay({ labels: R().labels, color: colorOf, sel: E.sel[0] ?? null }); if (!quiet) G.sel = E.sel[0] ?? null; }
   function tool(t, quiet) { E.tool = t; if (t !== 'split') E.seeds = []; if (t !== 'paint') E.fresh = false; document.querySelectorAll('#fixTools [data-ft]').forEach((b) => b.classList.toggle('on', b.dataset.ft === t)); $('fixBrush').classList.toggle('hidden', t !== 'paint' && t !== 'erase'); if (!quiet) panel(); big.redraw(); }
 
   const gap = (o) => { const f = E.F.get(o.id); if (!f || f.pieces < 2) return false; const [, Y, X] = S.geo.shape, b = o.bbox, L = R().labels; for (let z = b[0] + 1; z < b[3]; z++) { let hit = false; for (let y = b[1]; y <= b[4] && !hit; y++) for (let x = b[2], i = (z * Y + y) * X + x; x <= b[5]; x++, i++) if (L[i] === o.id) { hit = true; break; } if (!hit) return true; } return false; };
@@ -126,7 +132,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
     else if (it?.miss) h = `<b>${HOW.miss}</b><p>${it.why[0].text}. ${fmtN(it.miss.volume)} ${unit()}³, shown in orange.</p><div class="segBtns">${b('add', 'Add as a cell', 'primary')}${b('ok', 'Not a cell', '', '↵')}${b('next', 'Skip', '', '→')}</div>`;
     else if (E.sel.length > 1) h = `${E.pair ? `<b>Cell ${o.fid}</b> <span class="dim">and its neighbour, cell ${fid(E.sel[1])}</span>` : `<b>${E.sel.length} cells selected</b> <span class="dim">${E.sel.slice(0, 6).map(fid).join(', ')}</span>`}${it ? `<ul>${it.why.map((w) => `<li>${esc(w.text)}</li>`).join('')}</ul>` : ''}<div class="segBtns">${b('merge', 'Merge', 'primary', 'M')}${it ? b('ok', 'Looks right', '', '↵') : ''}${b('del', E.pair ? `Delete cell ${o.fid}` : `Delete all ${E.sel.length}`, '', 'X')}${it ? b('next', 'Skip', '', '→') : ''}</div>`;
     else if (o) { const k = it?.why[0].kind; h = `<b>Cell ${o.fid}</b> <span class="dim">${{ ok: '· looks right', edited: '· edited', new: '· new' }[E.state.get(o.id)] ?? ''}</span>${it ? `<ul>${it.why.map((w) => `<li>${esc(w.text)}</li>`).join('')}</ul>` : ''}<p class="dim">${fmtN(o.volume)} ${unit()}³ · mean ${fmtN(o.mean[0])}${o.edge ? ' · touches the image edge' : ''}</p>
-      <div class="segBtns">${gap(o) ? b('fill', 'Fill between slices', 'primary') : ''}${k === 'pieces' ? b('largest', 'Keep largest piece', 'primary') + b('split', 'Make separate cells') : b('split', 'Split', k === 'merge' || k === 'big' ? 'primary' : '') + b('points', 'Split at points…', '', 'K')}${b('del', 'Delete', ['small', 'dim', 'flat'].includes(k) ? 'primary' : '', 'X')}</div><div class="segBtns">${b('ok', 'Looks right', '', '↵')}${n ? b('next', it ? 'Skip' : 'Next to check', '', '→') : ''}</div>`; }
+      <div class="segBtns">${gap(o) ? b('fill', 'Fill between slices', 'primary') : ''}${k === 'pieces' ? b('largest', 'Keep largest piece', 'primary') + b('split', 'Make separate cells') : (k === 'outline' ? b('fit', 'Fit outline', 'primary', 'F') : '') + b('split', 'Split', k === 'merge' || k === 'big' ? 'primary' : '') + b('points', 'Split at points…', '', 'K')}${k === 'outline' ? '' : b('fit', 'Fit outline', '', 'F')}${b('del', 'Delete', ['small', 'dim', 'flat'].includes(k) ? 'primary' : '', 'X')}</div>${k === 'outline' && loose().length > 1 ? `<p class="dim">Yellow is the edge seen in the image.</p><div class="segBtns">${b('fitall', `Fit all ${loose().length} loose outlines`)}</div>` : k === 'outline' ? '<p class="dim">Yellow is the edge seen in the image.</p>' : ''}<div class="segBtns">${b('ok', 'Looks right', '', '↵')}${n ? b('next', it ? 'Skip' : 'Next to check', '', '→') : ''}</div>`; }
     else if (E.fresh) h = '<b>New cell</b><p>Paint it on the slice, then step to the next slice and paint again.</p>';
     else h = E.N ? n ? `<p>Click a cell, or start with the most suspicious one.</p><div class="segBtns">${b('next', 'Start checking', 'primary', '→')}</div>` : '<p><b>Nothing left on the list.</b> These are hints, so it is still worth stepping through the slices. Then export below.</p>' : '';
     $('fixNow').innerHTML = h; $('fixUndo').disabled = !E.undo.length; $('fixRedo').disabled = !E.redo.length;
@@ -155,7 +161,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
     document.body.classList.add('fixing'); $('fixBox').classList.remove('hidden'); $('segVol').checked = false; vol.mesh.material.visible = false; $('levelSel').disabled = $('timeSl').disabled = true;
     const v = S.geo.voxel; if (!E.r) setR(4 * Math.min(v[1], v[2])); tool('select', true); requestAnimationFrame(() => { big.V.pos = slices.cross; big.fit(); }); draw3D(); panel(); onChange(); check(); if (key && !restore) offer();
   }
-  function checked(m) { if (!E.on) return; E.F = m.F; E.N = m.N; E.missed = m.missed.filter((x) => !E.skipped.includes(x.idx[0])); if (E.log.length) for (const x of E.log) if (x.ids) for (const id of x.ids) if (obj(id)) E.F.set(id, facts(R().labels, chans()[G.chOrder[0]], S.geo.shape, S.geo.voxel, obj(id))); rate(); panel(); draw3D(); }
+  function checked(m) { if (!E.on) return; E.F = m.F; E.N = m.N; E.missed = m.missed.filter((x) => !E.skipped.includes(x.idx[0])); if (E.log.length) for (const x of E.log) if (x.ids) for (const id of x.ids) if (obj(id)) judge(id); rate(); panel(); draw3D(); }
   function stop(quiet) { if (!E.on) return; if (timer) { clearTimeout(timer); store(); } const keep = !quiet && G.edited ? snapshot() : null; E.on = false; E.N = null; E.sel = []; E.seeds = []; E.undo = []; E.redo = []; E.bytes = 0; E.ghost = null; E.cur = null; E.fids.clear(); E.saved = ''; E.at = 0; for (const g of cache.values()) g.dispose(); cache.clear(); extra.clear(); draw3D(); document.body.classList.remove('fixing'); $('fixBox').classList.add('hidden'); $('fixResume').classList.add('hidden'); $('levelSel').disabled = $('timeSl').disabled = false; vol.mesh.material.visible = $('segVol').checked = true; if (G.mesh) G.mesh.visible = $('segShow').checked; if (!quiet) onChange(); if (keep) reopen(keep, false); }
   function setR(r) { const v = Math.min(...S.geo.voxel.slice(1)); E.r = Math.max(v / 2, Math.min(200 * v, r)); $('fixR').value = +E.r.toPrecision(3); big.redraw(); }
 
@@ -165,7 +171,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   addEventListener('keydown', (e) => {
     if (!E.on || e.target.closest?.('input:not([type=checkbox]):not([type=range]), select, textarea, dialog')) return; if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('button:focus-visible')) return; const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey; let hit = true;
     if (mod && k === 'z') e.shiftKey ? redo() : undo(); else if (mod && k === 'y') redo(); else if (mod || e.altKey) return;
-    else if (k === 'v') tool('select'); else if (k === 'b') tool('paint'); else if (k === 'e') tool('erase'); else if (k === 'k') { if (E.sel.length) tool('split'); else toast('Select the cell to split first.'); } else if (k === 'm') act.merge(); else if (k === 'n') act.fresh(); else if (k === 'x' || k === 'delete' || k === 'backspace') act.del();
+    else if (k === 'v') tool('select'); else if (k === 'b') tool('paint'); else if (k === 'e') tool('erase'); else if (k === 'k') { if (E.sel.length) tool('split'); else toast('Select the cell to split first.'); } else if (k === 'm') act.merge(); else if (k === 'n') act.fresh(); else if (k === 'f') act.fit(); else if (k === 'x' || k === 'delete' || k === 'backspace') act.del();
     else if (k === 'enter') E.tool === 'split' ? act.split() : act.ok(); else if (k === 'arrowright') next(1); else if (k === 'arrowleft') next(-1); else if (k === 'arrowup') big.step(1); else if (k === 'arrowdown') big.step(-1);
     else if (k === '[') setR(E.r / 1.25); else if (k === ']') setR(E.r * 1.25); else if (k === '0') big.fit(); else if (k === 'h') { E.hide = !E.hide; big.redraw(); } else if (k === ' ') big.V.space = true;
     else if (k === 'escape') { if (E.seeds.length || E.tool !== 'select') tool('select'); else select([]); } else if (!'ipls'.includes(k)) hit = false;

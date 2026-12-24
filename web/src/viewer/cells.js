@@ -3,6 +3,7 @@
 // Each cell is handled on its own bounding box, so an edit costs the size of the cell, not of the image.
 
 const N6 = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+const SAME = 0.55; // an outline is listed when it shares less than this with the edge seen in the image
 export const H_FRAC = 0.12; // a peak of the distance map is its own cell if it rises this share of the typical size above the saddle (as in Reconstruct)
 
 /** Exact Euclidean distance to the background in µm (Felzenszwalb & Huttenlocher), anisotropic. Outside the box is not background. */
@@ -180,6 +181,7 @@ export function suspicions(o, f, N, byId, F) {
   }
   const sp = out.find((x) => x.kind === 'split'), sm = out.find((x) => x.kind === 'small'); if (sp && sm) { sp.score = Math.max(sp.score, sm.score); sm.score = sp.score - 0.01; } // the reason that names the fix comes first
   if (f.slices === 1 && N.slices >= 3) add('flat', 0.6, 'Only one slice thick');
+  const t = f.fit; if (t && t.contrast >= 4 && t.same < SAME) add('outline', 0.3 + 0.5 * (1 - t.same), t.share < 0.8 ? `Outline holds about ${times(1 / t.share)}× the volume that is bright: may be drawn too large` : t.share > 1.25 ? `The bright region is about ${times(t.share)}× as large: may be drawn too small` : 'Outline does not follow the bright region');
   if (f.around != null && N.contrast > 0 && o.mean[0] - f.around < 0.15 * N.contrast) add('dim', 0.6, 'Hardly brighter than what surrounds it: may not be a cell');
   return out.sort((a, b) => b.score - a.score);
 }
@@ -203,6 +205,30 @@ export function missed(lab, raw, [Z, Y, X], voxel, N, objs, F, limit = 200) {
 
 /** Whole-image check: shape facts per cell, what is normal here, and likely missed cells. */
 export function checkAll(lab, raw, shape, voxel, objs, tick = () => {}) {
-  const F = new Map(); objs.forEach((o, k) => { F.set(o.id, facts(lab, raw, shape, voxel, o)); if (k % 50 === 49) tick(k + 1, objs.length); });
+  const F = new Map(); objs.forEach((o, k) => { const f = facts(lab, raw, shape, voxel, o), t = fitOutline(lab, raw, shape, voxel, o); f.fit = t && { same: t.same, share: t.share, contrast: t.contrast }; F.set(o.id, f); if (k % 50 === 49) tick(k + 1, objs.length); });
   const N = normal(objs, F); return { F, N, missed: missed(lab, raw, shape, voxel, N, objs, F) };
+}
+
+/** Where the image puts the edge of one cell: halfway in brightness between the cell's own typical
+ *  value (median of its brighter part) and what surrounds it, after a light blur. Voxels of other cells are never taken. Returns { idx (image indices of the new outline), same (overlap with the
+ *  label, 0..1), share (new / old size), contrast (difference in units of the background's spread) } or null if there is no clear edge. */
+export function fitOutline(lab, raw, shape, voxel, o, { level = 0.5, reach = 0.15 } = {}) {
+  const [Z, Y, X] = shape, dia = Math.cbrt((6 * o.volume) / Math.PI), pad = voxel.map((v, k) => (shape[k] > 1 ? Math.max(2, Math.ceil((reach * dia) / v)) : 0)), lo = [0, 1, 2].map((k) => Math.max(0, o.bbox[k] - pad[k])), hi = [0, 1, 2].map((k) => Math.min(shape[k] - 1, o.bbox[k + 3] + pad[k]));
+  const [dz, dy, dx] = [0, 1, 2].map((k) => hi[k] - lo[k] + 1), n = dz * dy * dx, own = new Uint8Array(n), other = new Uint8Array(n), a = new Float32Array(n), pos = (i) => ((((i / (dy * dx)) | 0) + lo[0]) * Y + (((i / dx) | 0) % dy) + lo[1]) * X + (i % dx) + lo[2];
+  for (let i = 0; i < n; i++) { const j = pos(i), l = lab[j]; a[i] = raw[j]; if (l === o.id) own[i] = 1; else if (l) other[i] = 1; }
+  const s = Math.min(voxel[1], voxel[2]); for (const [k, st, len] of [[2, 1, dx], [1, dx, dy], [0, dy * dx, dz]]) { // blur by one xy voxel, less along a coarse z
+    const w = Math.exp(-0.5 * (voxel[k] / s) ** 2), t = 1 / (1 + 2 * w), line = new Float32Array(len); if (len < 2) continue;
+    for (let u = 0; u < n; u += st * len) for (let i = u; i < u + st; i++) { for (let q = 0; q < len; q++) line[q] = a[i + q * st]; for (let q = 0; q < len; q++) a[i + q * st] = t * (line[q] + w * (line[q ? q - 1 : 0] + line[q < len - 1 ? q + 1 : q])); }
+  }
+  const out = edt(Uint8Array.from(own, (v) => 1 - v), [dz, dy, dx], voxel), far = 0.4 * reach * dia, bgv = [], fgv = []; // background: near the cell but past its rim
+  for (let i = 0; i < n; i++) { if (own[i]) fgv.push(a[i]); else if (!other[i] && out[i] >= far && out[i] <= 1.5 * reach * dia) bgv.push(a[i]); }
+  if (bgv.length < 20 || fgv.length < 20) return null; const q = (v, f) => v[Math.floor(f * (v.length - 1))]; const B = Float32Array.from(bgv).sort(), F = Float32Array.from(fgv).sort(), bg = q(B, 0.5), hot = q(F, 0.85), core = F.filter((v) => v > (bg + hot) / 2), fg = core.length ? q(core, 0.5) : hot, sd = Math.max(1e-6, (q(B, 0.84) - q(B, 0.16)) / 2), contrast = (fg - bg) / sd; if (!(fg > bg)) return null;
+  const thr = bg + level * (fg - bg), mask = new Uint8Array(n); for (let i = 0; i < n; i++) if (!other[i] && a[i] > thr && (own[i] || out[i] <= reach * dia)) mask[i] = 1;
+  const seen = new Int32Array(n), st = []; let best = 0, bn = 0, c = 0; // the connected part that holds most of the cell
+  for (let i = 0; i < n; i++) { if (!mask[i] || seen[i]) continue; seen[i] = ++c; st.push(i); let k = 0; while (st.length) { const j = st.pop(), x = j % dx, y = ((j / dx) | 0) % dy, z = (j / (dy * dx)) | 0; if (own[j]) k++; for (const [e, ok] of [[1, x < dx - 1], [-1, x > 0], [dx, y < dy - 1], [-dx, y > 0], [dy * dx, z < dz - 1], [-dy * dx, z > 0]]) if (ok && mask[j + e] && !seen[j + e]) { seen[j + e] = c; st.push(j + e); } } if (k > bn) { bn = k; best = c; } }
+  if (!best) return null; const keep = new Uint8Array(n); for (let i = 0; i < n; i++) if (seen[i] === best) keep[i] = 1;
+  for (let z = 0; z < dz; z++) { const A = dy * dx, open = new Uint8Array(A), b = z * A, push = (k) => { if (!open[k] && !keep[b + k]) { open[k] = 1; st.push(k); } }; for (let x = 0; x < dx; x++) { push(x); push((dy - 1) * dx + x); } for (let y = 0; y < dy; y++) { push(y * dx); push(y * dx + dx - 1); } // fill dark holes, slice by slice
+    while (st.length) { const k = st.pop(), x = k % dx, y = (k / dx) | 0; if (x) push(k - 1); if (x < dx - 1) push(k + 1); if (y) push(k - dx); if (y < dy - 1) push(k + dx); } for (let k = 0; k < A; k++) if (!open[k] && !other[b + k]) keep[b + k] = 1; }
+  const idx = []; let both = 0; for (let i = 0; i < n; i++) if (keep[i]) { idx.push(pos(i)); if (own[i]) both++; }
+  return { idx, same: both / (idx.length + o.voxels - both), share: idx.length / o.voxels, contrast };
 }
