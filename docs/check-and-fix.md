@@ -1,6 +1,7 @@
 # Check and fix a segmentation
 For people who already have a 3D result from Cellpose, StarDist or Fiji and spend hours correcting it. Drop the image and
-its label TIFF together (or File › Open Cell Labels), or press "try it on a synthetic image" (`/viewer?practice`).
+its label TIFF together (or File › Open Cell Labels), or press "try it on a synthetic image" (`/viewer?practice`), which has ten planted mistakes: three merged pairs, three cut
+cells, two missed cells, one false cell and one loose outline.
 - **Find:** every cell is measured and compared with the others in the image. The list gives a plain reason for each: looks
   merged (two centres joined by a neck), looks cut in two (much of its surface lies against one neighbour), in pieces,
   very large or small, one slice thick, an outline that does not follow the image, faint, or a bright spot with no label.

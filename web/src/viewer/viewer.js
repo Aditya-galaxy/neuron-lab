@@ -158,7 +158,7 @@ function openFiles(files) { // an image, a label file for the open image, or bot
   if (files.length === 1 && S.geo && looksLikeLabels(img.name)) return openLabels({ file: img });
   openSource(fromFileAny(img), lab ? { labels: { file: lab } } : {});
 }
-function openPractice() { const p = practice(); openSource({ image: p.image }, { labels: { labels: p.labels, shape: p.shape, name: 'practice labels', key: 'practice' } }); return p; }
+function openPractice() { const p = practice(); openSource({ image: p.image }, { labels: { labels: p.labels, shape: p.shape, name: 'practice labels', key: 'practice2' } }); return p; }
 
 // ---------- UI ----------
 function buildInfo() {
