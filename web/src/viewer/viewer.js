@@ -9,6 +9,8 @@ import { openPrecomputed, isPrecomputedUrl } from './precomputed.js';
 import { createSegmenter } from './segment.js';
 import { createSlices } from './slices.js';
 import { practice } from './practice.js';
+import { readNpy } from './npy.js';
+import { reportText, reportUrl } from './report.js';
 import { setupVR } from '../vr.js';
 import { toUm, toVox, pointValues, lineProfile, sphereStats, pick3D, createOverlays, toCSV, download } from './measure.js';
 
@@ -49,7 +51,8 @@ const UI = { left: true, right: true }; // panels shown
 const S = { img: null, L: 0, t: 0, geo: null, chans: [], gamma: 1, loadId: 0 };
 const slices = createSlices($('slices'), { onCross: (p) => vol.setCross(...p, S.geo.shape), onHover: showReadout, onPick: (p) => handlePick(p, false) });
 
-function toast(msg, ms = 4000) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
+function fail(what, name, e, ms = 12000) { console.error(e); status(''); S.failed = `${what}: ${e.message}`; toast(`Could not ${what}${name ? ` ${name}` : ''}: ${e.message}`, ms, true); } // S.failed goes into a problem report, without the file's name
+function toast(msg, ms = 4000, report = false) { const t = $('toast'); t.textContent = msg; if (report) { const b = document.createElement('button'); b.textContent = 'Report a problem'; b.onclick = () => act('report'); t.append(' ', b); } t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 function status(msg) { $('vstatus').classList.toggle('hidden', !msg); if (msg) $('vstatusText').textContent = msg; }
 const fmtMB = (b) => (b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB');
 const fmtUm = (v, known) => (known ? (v >= 1000 ? (v / 1000).toFixed(2) + ' mm' : v >= 1 ? v.toFixed(2) + ' µm' : (v * 1000).toFixed(1) + ' nm') : v.toFixed(3) + ' units');
@@ -82,7 +85,7 @@ async function openSource(src, opts = {}) {
     if (opts.labels && id === S.loadId) await openLabels(opts.labels);
   } catch (e) {
     if (id !== S.loadId) return;
-    console.error(e); status(''); toast('Could not open: ' + e.message, 8000);
+    fail('open', src.tiff?.file?.name ?? 'it', e);
     if (!S.img) $('hello').classList.remove('hidden');
   }
 }
@@ -131,31 +134,42 @@ async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
 }
 
 // ---------- cell labels made elsewhere (Cellpose, StarDist, Fiji): a label TIFF on the same grid as the image ----------
-const looksLikeLabels = (n) => isTiffName(n) && /mask|label|(^|[_.-])(seg|lbl)([_.-]|$)/i.test(n);
+function sizeHint(a, b, xyz) { // why two sizes differ, in words that say what to do
+  const s = `it is ${xyz(a)} voxels, but the image is ${xyz(b)} (x × y × z). They must be the same size.`, r = a.map((v, k) => v / b[k]);
+  if (a[0] === 1 && b[0] > 1) return s + ' These labels are one slice: run the segmentation on the whole stack.'; if (b[0] === 1 && a[0] > 1) return s + ' The open image is one slice: open the whole stack.';
+  if ([...a].sort((x, y) => x - y).join() === [...b].sort((x, y) => x - y).join()) return s + ' The sides match in another order: save the labels as slices × rows × columns.';
+  if (a[0] !== b[0] && a[1] === b[1] && a[2] === b[2]) return s + (S.img.nT > 1 && a[0] === b[0] * S.img.nT ? ` The labels seem to hold all ${S.img.nT} time points: save them one time point at a time.` : ' The number of slices differs: check that both come from the same stack.');
+  return s + (r.every((v) => v !== 1 && Math.abs(v - r[2]) < 0.02) || (r[1] !== 1 && Math.abs(r[1] - r[2]) < 0.02) ? ' One of them seems to have been resized: save the labels at the size of the original image.' : ' Check that they belong together.'); }
+const looksLikeLabels = (n) => /\.npy$/i.test(n) || isTiffName(n) && /mask|label|(^|[_.-])(seg|lbl)([_.-]|$)/i.test(n);
 async function openLabels(src) { // { file } or { labels, shape, name, key }
   const id = S.loadId, xyz = (s) => s.slice().reverse().join(' × ');
   try {
     let lab = src.labels, shape = src.shape, name = src.name ?? src.file.name, key = src.key ?? `${src.file.name}|${src.file.size}|${src.file.lastModified}`;
     if (!lab) {
-      if (/\.npy$/i.test(name)) throw new Error('this is a Python file. In Cellpose, choose File › Save masks as PNG/TIF, then open the .tif.');
-      if (!isTiffName(name)) throw new Error('cell labels must be a TIFF file (.tif).');
-      status('Reading labels…'); const im = await openTiff({ file: src.file }), [T, C, Z, Y, X] = im.levels[0].shape; shape = [T * C * Z, Y, X];
+      status('Reading labels…');
+      if (/\.npy$/i.test(name)) ({ labels: lab, shape } = await readNpy(src.file)); else if (!isTiffName(name)) throw new Error(/\.png$/i.test(name) ? 'a PNG holds one slice only. Save the labels as a 3D TIFF, or open the Cellpose _seg.npy.' : 'cell labels must be a TIFF (.tif), a Cellpose _seg.npy or a numpy .npy file.');
+      else { const im = await openTiff({ file: src.file }), [T, C, Z, Y, X] = im.levels[0].shape; shape = [T * C * Z, Y, X];
       if (!/int/.test(im.levels[0].dtype) && !/float/.test(im.levels[0].dtype)) throw new Error('its values are not whole numbers.');
       if (Math.max(T, C, Z) !== T * C * Z) throw new Error(`it has ${C} channels, ${T} time points and ${Z} slices. Save the labels alone, as one 3D stack.`);
       const parts = []; for (let t = 0; t < T; t++) for (let c = 0; c < C; c++) parts.push(await im.loadChannel(0, c, t)); // some programs save slices as time points or channels
       if (parts.length === 1) lab = parts[0]; else { lab = new parts[0].constructor(parts.length * parts[0].length); parts.forEach((p, k) => lab.set(p, k * p.length)); }
-      const real = !/int/.test(im.levels[0].dtype); for (let i = 0; i < lab.length; i++) if (lab[i] < 0 || (real && lab[i] !== Math.floor(lab[i]))) throw new Error('its values are not whole numbers from 0 up, so it is an image and not cell labels.');
+      }
+      const real = /Float/.test(lab.constructor.name); let one = 0, many = false; for (let i = 0; i < lab.length; i++) { const q = lab[i]; if (q < 0 || (real && q !== Math.floor(q))) throw new Error('its values are not whole numbers from 0 up, so it is an image and not cell labels.'); if (q && q !== one) { if (one) many = true; else one = q; } }
+      if (one === 255 && !many) throw new Error('every cell has the same value (255), so it only says “cell” or “not a cell”. Save the labels with a different number for each cell.');
     }
     if (id !== S.loadId) return; const L = S.img.levels.findIndex((_, k) => levelGeometry(S.img, k).shape.join() === shape.join());
-    if (L < 0) throw new Error(`it is ${xyz(shape)} voxels, but the image is ${xyz(levelGeometry(S.img, 0).shape)} (x × y × z). They must be the same size.`);
+    if (L < 0) throw new Error(sizeHint(shape, levelGeometry(S.img, 0).shape, xyz));
     if (L !== S.L) { await loadLevel(L); if (id !== S.loadId) return; if (S.L !== L) { status(''); return; } }
     seg.loadLabels(lab, { name, key: `${S.fileKey}|${S.t}|${key}` }); showTab('objects');
-  } catch (e) { console.error(e); status(''); toast(`Could not use ${src.name ?? src.file.name}: ${e.message}`, 9000); }
+  } catch (e) { fail('use the labels', src.name ?? src.file.name, e); }
 }
+const OTHER = /\.(czi|lif|nd2|oib|oif|lsm|ims|vsi|h5|hdf5|npz|mrc|nii|png|jpe?g)$/i;
 function openFiles(files) { // an image, a label file for the open image, or both together
   const lab = files.length > 1 ? files.find((f) => looksLikeLabels(f.name)) : null, img = files.find((f) => f !== lab);
   if (files.length > 1 && !lab) toast(`Opening ${img.name}. To open cell labels with it, put “mask” or “label” in their file name, or use File › Open Cell Labels.`, 7000);
   if (files.length === 1 && S.geo && looksLikeLabels(img.name)) return openLabels({ file: img });
+  if (/\.npy$/i.test(img.name)) return fail('open', img.name, new Error(files.length > 1 ? 'only one of the files can be cell labels. Drop the image and one label file.' : 'these are cell labels. Drop the image and this file together, or open the image first.'));
+  const other = OTHER.exec(img.name)?.[1].toLowerCase(); if (other) return fail('open', img.name, new Error(/png|jpe?g/.test(other) ? 'it holds one flat picture. Open a 3D stack: TIFF or OME-Zarr.' : `${other.toUpperCase()} files cannot be opened directly. Open it in Fiji, choose File › Save As › Tiff, and open that.`));
   openSource(fromFileAny(img), lab ? { labels: { file: lab } } : {});
 }
 function openPractice() { const p = practice(); openSource({ image: p.image }, { labels: { labels: p.labels, shape: p.shape, name: 'practice labels', key: 'practice2' } }); return p; }
@@ -574,6 +588,9 @@ function act(a) {
   if (a === 'fix') { showTab('objects'); return click('fixStart'); }
   if (a === 'openUrl') { $('urlDlg').showModal(); $('urlIn').select(); return; }
   if (a === 'keys') return $('keysDlg').showModal();
+  if (a === 'report') { $('repText').value = reportText(S, seg); $('repDlg').showModal(); $('repSay').focus(); return; }
+  if (a === 'repCopy') return void navigator.clipboard.writeText(`${$('repSay').value.trim()}\n\n${$('repText').value}`.trim()).then(() => toast('Copied. Paste it into your reply or an email.'), () => { $('repText').select(); toast('Could not copy by itself: press ⌘C now.'); });
+  if (a === 'repGit') return void window.open(reportUrl($('repSay').value, $('repText').value), '_blank', 'noopener');
   if (a === 'about') return $('aboutDlg').showModal();
   if (!S.geo && !['left', 'right'].includes(a)) return;
   if (a === 'expMeas') return click('csvBtn');

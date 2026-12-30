@@ -184,3 +184,7 @@ body.fixing #toolbar, body.fixing #rtabs, body.fixing #vright > .tab { display: 
 #fixBrush input[type=number] { width: 64px; }
 #labelBox h4 { margin: 2px 0 4px; font-size: 12px; font-weight: 600; } #labelBox hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0 10px; }
 #hello .helloFix { line-height: 1.5; } #hello .helloFix button { background: none; border: 0; padding: 0; color: var(--accent); } #hello .helloFix button:hover { text-decoration: underline; }
+
+/* problem report */
+#repDlg { width: min(600px, calc(100vw - 32px)); } #repDlg textarea { width: 100%; box-sizing: border-box; resize: vertical; background: var(--bg); color: var(--fg); border: 1px solid var(--line2); border-radius: 5px; padding: 7px 9px; font: inherit; line-height: 1.45; } #repText { font: 11.5px/1.5 ui-monospace, Menlo, monospace; }
+.repL { display: block; margin: 10px 0 4px; } button.link { background: none; border: 0; padding: 0; color: var(--accent, #6ea8ff); text-decoration: underline; cursor: pointer; font: inherit; } #toast button { margin-left: 6px; }

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 
 // dev only: POST /__save?name=clip.webm writes the body to ../media/ (used by the in-page demo recorder)
 const devSave = {
@@ -24,4 +25,5 @@ const copyPublic = {
     fs.cpSync(from, path.resolve(__dirname, 'dist'), { recursive: true, mode: fs.constants.COPYFILE_FICLONE, filter: (f) => !LOCAL.includes(path.relative(from, f)) && !f.endsWith('.DS_Store') });
   },
 };
-export default defineConfig({ plugins: [devSave, copyPublic], build: { copyPublicDir: false, rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html'), zoom: path.resolve(__dirname, 'zoom.html') } } } });
+let version = new Date().toISOString().slice(0, 10); try { version += ' ' + execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* not a git checkout */ } // shown in problem reports
+export default defineConfig({ define: { __VERSION__: JSON.stringify(version) }, plugins: [devSave, copyPublic], build: { copyPublicDir: false, rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), tour: path.resolve(__dirname, 'tour.html'), viewer: path.resolve(__dirname, 'viewer.html'), zoom: path.resolve(__dirname, 'zoom.html') } } } });

@@ -11,6 +11,7 @@ const DB = 'neuronlab-viewer', KEEP = 200e6; // bytes of undo history
 const idb = (mode, f) => new Promise((ok, no) => { const o = indexedDB.open(DB, 1); o.onupgradeneeded = () => o.result.createObjectStore('fixes'); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('fixes', mode), r = f(t.objectStore('fixes')); t.oncomplete = () => { o.result.close(); ok(r.result); }; t.onerror = t.onabort = () => { o.result.close(); no(t.error); }; }; });
 const pipe = async (data, T) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(T)).arrayBuffer());
 
+export const HOW = { merge: 'Looks merged', split: 'Looks cut in two', pieces: 'In pieces', big: 'Very large', small: 'Very small', flat: 'One slice', outline: 'Loose outline', dim: 'Faint', miss: 'Possibly missed' };
 export function createFixer({ G, S, vol, slices, camera, controls, $, toast, status, liveChans, sliceChans, unit, fmtN, fileBase, colorOf, check, reopen, onChange }) {
   const E = { on: false, sel: [], tool: 'select', seeds: [], undo: [], redo: [], bytes: 0, state: new Map(), F: new Map(), N: null, missed: [], cur: null, stroke: null, ghost: null, fresh: false, r: 0, key: null, busy: false, log: [], all: false };
   const group = new THREE.Group(), extra = new Map(); group.name = 'fix'; vol.mesh.add(group);
@@ -107,7 +108,6 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   };
 
   // ---------- what to look at ----------
-  const HOW = { merge: 'Looks merged', split: 'Looks cut in two', pieces: 'In pieces', big: 'Very large', small: 'Very small', flat: 'One slice', outline: 'Loose outline', dim: 'Faint', miss: 'Possibly missed' };
   function rate() { // the to-do list: judged cells not yet handled, strongest suspicion first; an edited cell returns only if it is in pieces
     E.list = []; if (!E.N || !R()) return;
     for (const o of R().objs) { const st = E.state.get(o.id); if (st === 'ok') continue; const f = E.F.get(o.id); if (!f) continue; let w = suspicions(o, f, E.N, R().byId, E.F); if (st) w = w.filter((x) => x.kind === 'pieces'); if (w.length) E.list.push({ id: o.id, why: w, score: w[0].score + 0.05 * (w.length - 1) }); }

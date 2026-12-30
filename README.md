@@ -1,6 +1,6 @@
 # Neuron Lab
 
-**Check and fix 3D cell segmentations in your browser.** Open an image with its Cellpose, StarDist or Fiji label TIFF. Neuron Lab
+**Check and fix 3D cell segmentations in your browser.** Open an image with its Cellpose `_seg.npy`, or a label TIFF from StarDist or Fiji. Neuron Lab
 lists the cells that look wrong and why; you merge, split, repaint or refit them, then export corrected labels, measurements and
 a log of every change. Nothing to install, and your files are not uploaded.
 
@@ -9,7 +9,7 @@ a log of every change. Nothing to install, and your files are not uploaded.
 ![Nuclei reconstructed as 3D surfaces (cells3d, Allen Institute for Cell Science)](media/viewer-reconstruct.png)
 
 > Research prototype, maintained by one person. Nobody outside the project has tested the cell fixer yet. If you try it on real
-> data, a report of where it fails is the most useful thing you can send.
+> data, a report of where it fails is the most useful thing you can send: Help › Report a Problem writes one for you to check and send.
 
 ## What is in here
 | | | Details |

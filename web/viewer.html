@@ -62,6 +62,7 @@
       </div></div>
       <div class="menu"><button class="mtop">Help</button><div class="dd">
         <button data-act="keys">Keyboard Shortcuts<kbd>?</kbd></button>
+        <button data-act="report">Report a Problem…</button>
         <button data-act="about">About This Viewer</button>
       </div></div>
     </nav>
@@ -111,7 +112,7 @@
           <button data-act="openUrl">Open URL…</button>
         </div>
         <p class="dim">or drop a file or .zarr folder here</p>
-        <p class="helloFix">Have a Cellpose or StarDist result? Drop the image and its label TIFF together to check and fix the cells, or <button data-act="practice">try it on a synthetic image</button>.</p>
+        <p class="helloFix">Have a Cellpose or StarDist result? Drop the image and its labels (<code>_seg.npy</code> or label TIFF) together to check and fix the cells, or <button data-act="practice">try it on a synthetic image</button>.</p>
         <div id="helloSamples"></div>
         <p class="fmt">TIFF (plain, ImageJ, OME-TIFF, BigTIFF) · OME-Zarr (NGFF v0.4, v0.5) · zipped .ozx · Neuroglancer precomputed by URL<br />Files are read by your browser and never uploaded. Other formats (CZI, LIF, ND2): save as OME-TIFF in Fiji or convert with <code>bioformats2raw</code>.</p>
       </div>
@@ -129,6 +130,7 @@
         <div id="fixList"></div>
         <div class="segBtns"><button id="fixLab" class="primary" title="Corrected label image with voxel size. Opens in Fiji, napari, Cellpose">Labels TIFF</button><button id="fixCsv" title="One row per cell: position, volume, shape, intensity, and whether you checked it">Measurements CSV</button><button id="fixLogCsv" title="Every change in order: time, action, cells, place">Change log CSV</button></div>
         <p id="fixLog" class="dim small"></p>
+        <p class="dim small">Something wrong, or a cell it should have caught? <button class="link" data-act="report">Report a problem</button></p>
       </div>
       <div class="tabs" id="rtabs">
         <button data-tab="views" class="on">Slices</button><button data-tab="meas">Measurements</button><button data-tab="objects">Objects</button><button data-tab="info">Image</button>
@@ -160,7 +162,7 @@
         </div>
         <div id="labelBox">
           <h4>Check and fix a segmentation</h4>
-          <p class="dim small">Open the cell labels that Cellpose, StarDist or Fiji made for this image (a label TIFF). The Viewer lists the cells that look wrong, and you merge, split, delete or repaint them.</p>
+          <p class="dim small">Open the cell labels that Cellpose, StarDist or Fiji made for this image: a Cellpose <code>_seg.npy</code> or a label TIFF. The Viewer lists the cells that look wrong, and you merge, split, delete or repaint them.</p>
           <div class="segBtns"><button data-act="openLabels" class="primary">Open cell labels…</button></div>
           <hr />
         </div>
@@ -243,6 +245,15 @@
     <p class="dim small">The list is a guess from size, shape, brightness, contact with neighbours and how well the outline follows the image, compared with the other cells in this image. It misses some errors and flags some good cells. Cells you do not touch keep their voxels and IDs. Progress is saved in this browser only.</p>
     <div class="dlgBtns"><button data-close class="primary">Close</button></div>
   </dialog>
+  <dialog id="repDlg">
+    <h3>Report a problem</h3>
+    <label class="repL" for="repSay">What went wrong, or what did you expect?</label>
+    <textarea id="repSay" rows="4"></textarea>
+    <label class="repL" for="repText">Details that help. You can edit or delete any of it.</label>
+    <textarea id="repText" rows="11" spellcheck="false"></textarea>
+    <p class="dim small">No image, labels or file names are in here, and nothing is sent by this page. Copy it into an email, or open it as a GitHub issue, which is public.</p>
+    <div class="dlgBtns"><button data-close>Close</button><button data-act="repGit">Open as GitHub issue</button><button data-act="repCopy" class="primary">Copy</button></div>
+  </dialog>
   <dialog id="aboutDlg">
     <h3>Neuron Lab Viewer</h3>
     <p>Volume rendering, orthogonal slices, measurements and 3D object reconstruction for TIFF, OME-Zarr and Neuroglancer precomputed volumes, in the browser. Files are read locally and never uploaded.</p>
@@ -251,8 +262,8 @@
   </dialog>
 
   <input id="folderIn" type="file" webkitdirectory multiple hidden />
-  <input id="ozxIn" type="file" accept=".ozx,.zip,.tif,.tiff,.btf,.tf8" multiple hidden />
-  <input id="labIn" type="file" accept=".tif,.tiff,.btf,.tf8" hidden />
+  <input id="ozxIn" type="file" accept=".ozx,.zip,.tif,.tiff,.btf,.tf8,.npy" multiple hidden />
+  <input id="labIn" type="file" accept=".tif,.tiff,.btf,.tf8,.npy" hidden />
   <div id="toast" class="hidden"></div>
   <script type="module" src="/src/viewer/viewer.js"></script>
 </body>

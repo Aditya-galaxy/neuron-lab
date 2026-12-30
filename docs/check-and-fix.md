@@ -1,7 +1,14 @@
 # Check and fix a segmentation
 For people who already have a 3D result from Cellpose, StarDist or Fiji and spend hours correcting it. Drop the image and
-its label TIFF together (or File › Open Cell Labels), or press "try it on a synthetic image" (`/viewer?practice`), which has ten planted mistakes: three merged pairs, three cut
+its labels together (or File › Open Cell Labels), or press "try it on a synthetic image" (`/viewer?practice`), which has ten planted mistakes: three merged pairs, three cut
 cells, two missed cells, one false cell and one loose outline.
+- **Labels it opens:** a Cellpose `_seg.npy`, a plain numpy `.npy`, or a label TIFF, the same size as the image and one time point
+  at a time. `web/src/viewer/npy.js` reads only the masks and skips the flows (2.5 of 26 MB for one real file). It never runs code from
+  the file: anything it does not know becomes an inert placeholder. Checked voxel by voxel against numpy 1 and 2 (`scripts/test_npy.mjs`)
+  and on two files saved by Cellpose 3.1.1; files from Cellpose 4 have not been tested.
+- **Report a problem** (Help menu, the panel, or an error message): prepares a text with the image size, voxel size, number of cells,
+  what is on the list and which changes were made. It holds no image, labels or file names. The page sends nothing: you copy it or
+  open it as a public GitHub issue.
 - **Find:** every cell is measured and compared with the others in the image. The list gives a plain reason for each: looks
   merged (two centres joined by a neck), looks cut in two (much of its surface lies against one neighbour), in pieces,
   very large or small, one slice thick, an outline that does not follow the image, faint, or a bright spot with no label.
