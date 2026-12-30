@@ -144,10 +144,10 @@ const looksLikeLabels = (n) => /\.npy$/i.test(n) || isTiffName(n) && /mask|label
 async function openLabels(src) { // { file } or { labels, shape, name, key }
   const id = S.loadId, xyz = (s) => s.slice().reverse().join(' × ');
   try {
-    let lab = src.labels, shape = src.shape, name = src.name ?? src.file.name, key = src.key ?? `${src.file.name}|${src.file.size}|${src.file.lastModified}`;
+    let lab = src.labels, shape = src.shape, flow = null, name = src.name ?? src.file.name, key = src.key ?? `${src.file.name}|${src.file.size}|${src.file.lastModified}`;
     if (!lab) {
       status('Reading labels…');
-      if (/\.npy$/i.test(name)) ({ labels: lab, shape } = await readNpy(src.file)); else if (!isTiffName(name)) throw new Error(/\.png$/i.test(name) ? 'a PNG holds one slice only. Save the labels as a 3D TIFF, or open the Cellpose _seg.npy.' : 'cell labels must be a TIFF (.tif), a Cellpose _seg.npy or a numpy .npy file.');
+      if (/\.npy$/i.test(name)) ({ labels: lab, shape, flow } = await readNpy(src.file)); else if (!isTiffName(name)) throw new Error(/\.png$/i.test(name) ? 'a PNG holds one slice only. Save the labels as a 3D TIFF, or open the Cellpose _seg.npy.' : 'cell labels must be a TIFF (.tif), a Cellpose _seg.npy or a numpy .npy file.');
       else { const im = await openTiff({ file: src.file }), [T, C, Z, Y, X] = im.levels[0].shape; shape = [T * C * Z, Y, X];
       if (!/int/.test(im.levels[0].dtype) && !/float/.test(im.levels[0].dtype)) throw new Error('its values are not whole numbers.');
       if (Math.max(T, C, Z) !== T * C * Z) throw new Error(`it has ${C} channels, ${T} time points and ${Z} slices. Save the labels alone, as one 3D stack.`);
@@ -160,7 +160,7 @@ async function openLabels(src) { // { file } or { labels, shape, name, key }
     if (id !== S.loadId) return; const L = S.img.levels.findIndex((_, k) => levelGeometry(S.img, k).shape.join() === shape.join());
     if (L < 0) throw new Error(sizeHint(shape, levelGeometry(S.img, 0).shape, xyz));
     if (L !== S.L) { await loadLevel(L); if (id !== S.loadId) return; if (S.L !== L) { status(''); return; } }
-    seg.loadLabels(lab, { name, key: `${S.fileKey}|${S.t}|${key}` }); showTab('objects');
+    seg.loadLabels(lab, { name, key: `${S.fileKey}|${S.t}|${key}`, flow }); showTab('objects');
   } catch (e) { fail('use the labels', src.name ?? src.file.name, e); }
 }
 const OTHER = /\.(czi|lif|nd2|oib|oif|lsm|ims|vsi|h5|hdf5|npz|mrc|nii|png|jpe?g)$/i;

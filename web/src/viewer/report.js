@@ -11,6 +11,7 @@ export function reportText(S, seg) {
   if (G.res) L.push(`Cells: ${G.res.objs.length}, from ${!G.params?.file ? 'the Viewer’s own reconstruction' : /\.npy$/i.test(G.params.file) ? 'a numpy or Cellpose _seg.npy file' : 'a label TIFF or the practice image'}`);
   if (E.on && E.list) {
     const made = E.log.filter((o) => o.kind && !/^looks right$/i.test(o.kind)), ok = [...E.state.values()].filter((s) => s === 'ok').length;
+    if (/\.npy$/i.test(G.params?.file ?? '')) L.push(`Cellpose’s own prediction: ${E.arrows ? 'used' : 'not in the file, or it does not fit these cells'}`);
     L.push(`Still on the list: ${count(E.list.map((x) => HOW[x.why[0].kind].toLowerCase()))}`, `Marked “looks right”: ${ok}`, `Changes: ${count(made.map((o) => o.kind.toLowerCase()))}`);
   }
   return L.join('\n');

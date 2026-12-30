@@ -1,6 +1,7 @@
 // Cell labels from numpy files: a plain array (.npy), or the "masks" inside a Cellpose _seg.npy.
 // A _seg.npy is a pickled Python dict. This reads the few pickle steps needed to find the arrays and never runs anything a
-// file asks for: unknown classes become inert placeholders. Large byte blocks (flows, images) are skipped, not loaded.
+// file asks for: unknown classes become inert placeholders. Large byte blocks (flows, images) are skipped, not loaded; of the
+// flows only the place of the arrow picture is noted, for flow.js to read slice by slice.
 // Formats: numpy.lib.format; docs.python.org/3/library/pickletools.html
 const SMALL = 1 << 16, text = new TextDecoder(), latin = new TextDecoder('latin1');
 
@@ -61,17 +62,19 @@ async function numbers(blob, at, code, order, shape, fortran) {
   const [Z, Y, X] = shape.length === 2 ? [1, ...shape] : shape, c = new T(n); for (let z = 0, i = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++, i++) c[i] = out[z + Z * (y + Y * x)]; return c;
 }
 
-/** File or Blob -> { labels, shape: [Z, Y, X], cellpose }. Throws an Error whose message a person can act on. */
+/** File or Blob -> { labels, shape: [Z, Y, X], cellpose, flow: { blob, at } | null }. Throws an Error whose message a person can act on. */
 export async function readNpy(blob) {
   const s = source(blob), m = blob.size < 12 ? [] : await s.take(8); if (latin.decode(Uint8Array.from(m.slice(1, 6))) !== 'NUMPY' || m[0] !== 0x93) throw new Error('it is not a numpy file, although its name ends in .npy.');
   const head = latin.decode(await s.take(await s.uint(m[6] === 1 ? 2 : 4))), descr = /'descr':\s*'([^']+)'/.exec(head)?.[1], fortran = /'fortran_order':\s*True/.test(head), dims = /'shape':\s*\(([^)]*)\)/.exec(head)?.[1].split(',').map((x) => x.trim()).filter(Boolean).map(Number);
   if (!descr || !dims) throw new Error('it is a numpy file of a kind this page cannot read.');
-  let a = { shape: dims, fortran, code: descr.slice(1), order: descr[0], at: s.pos }, cellpose = false;
+  let a = { shape: dims, fortran, code: descr.slice(1), order: descr[0], at: s.pos }, cellpose = false, pic = null;
   if (/O/.test(descr)) {
     const root = await unpickle(s), d = root?.raw?.[0], k = d instanceof Map ? d.get('masks') : null; if (!(d instanceof Map)) throw new Error('it holds Python objects, not cell labels.'); if (!k?.nd || !k.raw?.n || !k.type?.dtype) throw new Error('it has no “masks” in it. Run Cellpose on the image, save, and open the new _seg.npy.');
-    a = { shape: k.shape, fortran: k.fortran, code: k.type.dtype.replace(/^[<>|=]/, ''), order: k.type.order, at: k.raw.at }; cellpose = true;
+    a = { shape: k.shape, fortran: k.fortran, code: k.type.dtype.replace(/^[<>|=]/, ''), order: k.type.order, at: k.raw.at }; cellpose = true; pic = d.get('flows')?.[0];
   }
   let shape = a.shape.slice(); while (shape.length > 3 && shape.includes(1)) shape.splice(shape.indexOf(1), 1);
   if (shape.length < 2 || shape.length > 3) throw new Error(`it has ${shape.length} dimensions (${a.shape.join(' × ')}). Cell labels need to be one 3D stack: slices × rows × columns.`);
-  const labels = await numbers(blob, a.at, a.code, a.order, shape, a.fortran); if (shape.length === 2) shape = [1, ...shape]; return { labels, shape, cellpose };
+  const labels = await numbers(blob, a.at, a.code, a.order, shape, a.fortran); if (shape.length === 2) shape = [1, ...shape];
+  const ps = pic?.nd && pic.type?.dtype?.replace(/^[<>|=]/, '') === 'u1' && !pic.fortran && Array.isArray(pic.shape) ? pic.shape.filter((v, i, s) => v !== 1 || i >= s.length - 3) : [], fits = ps.length > 2 && ps.at(-1) === 3 && (ps.length === 3 ? [1, ...ps] : ps).join() === [...shape, 3].join() && pic.raw?.n === labels.length * 3;
+  return { labels, shape, cellpose, flow: fits ? { blob, at: pic.raw.at } : null };
 }

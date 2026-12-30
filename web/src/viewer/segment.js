@@ -126,22 +126,22 @@ export function createSegmenter({ S, vol, slices, scene, camera, controls, $, to
     P.forEach((p, a) => { let best = Infinity; P.forEach((q, b) => { if (a !== b) { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; if (d < best) best = d; } }); o[a].nn = Math.sqrt(best); });
   }
   /** labels: integers in the image's own grid, values = cell IDs. session: progress to carry on with. */
-  function loadLabels(labels, { name, key, session = null, start = true }) {
+  function loadLabels(labels, { name, key, session = null, start = true, flow = null }) {
     let max = 0; for (const v of labels) if (v > max) max = v; const n = labels.length, lab = new Int32Array(n); let ids;
     if (max < 2 ** 24) { const seen = new Int32Array(max + 1); for (let i = 0; i < n; i++) if (labels[i] > 0) seen[labels[i]] = 1; ids = [0]; for (let v = 1; v <= max; v++) if (seen[v]) { seen[v] = ids.length; ids.push(v); } for (let i = 0; i < n; i++) if (labels[i] > 0) lab[i] = seen[labels[i]]; }
     else { const s = new Set(); let last = 0; for (let i = 0; i < n; i++) { const v = labels[i]; if (v > 0 && v !== last) { s.add(v); last = v; } } ids = [0, ...[...s].sort((a, b) => a - b)]; const to = new Map(ids.map((v, k) => [v, k])); last = 0; let k = 0; for (let i = 0; i < n; i++) { const v = labels[i]; if (v > 0) { if (v !== last) { k = to.get(v); last = v; } lab[i] = k; } } }
     if (ids.length < 2 && !session) throw new Error('there are no cells in it: every value is 0.');
-    clear(); G.busy = true; G.ids = ids; G.session = session; G.wantFix = start; const cs = chans(), c = Math.min(cs.length - 1, +$('segCh').value || 0);
+    clear(); G.busy = true; G.ids = ids; G.flow = flow; G.session = session; G.wantFix = start; const cs = chans(), c = Math.min(cs.length - 1, +$('segCh').value || 0);
     G.chOrder = [c, ...cs.map((_, i) => i).filter((i) => i !== c)]; G.params = { c, file: name, key }; status(`Measuring ${ids.length - 1} cells…`);
     worker.postMessage({ cmd: 'labels', labels: lab, raw: cs[c].raw, extra: cs.filter((_, i) => i !== c).map((x) => x.raw), shape: S.geo.shape, voxel: S.geo.voxel }, [lab.buffer]);
   }
   function keepLabels() { // the file's cells with their changes, to carry over a reload of the image
-    if (!G.res || !G.params.file) return null; const s = fix.E.on ? fix.snapshot() : { ...G.session, labels: fileLabels() }, { labels, ...session } = s; return { labels: labels.slice(), opts: { name: G.params.file, key: G.params.key, session: session.log ? session : null, start: false } };
+    if (!G.res || !G.params.file) return null; const s = fix.E.on ? fix.snapshot() : { ...G.session, labels: fileLabels() }, { labels, ...session } = s; return { labels: labels.slice(), opts: { name: G.params.file, key: G.params.key, session: session.log ? session : null, start: false, flow: G.flow } };
   }
   function startFix() { if (!G.res?.objs.length) return; onFix(); fix.start({ key: G.params.key ?? `${S.fileKey}|${S.L}|${S.t}|reconstructed|${JSON.stringify(G.params)}`, restore: G.session }); }
   const fix = createFixer({ G, S, vol, slices, camera, controls, $, toast, status, liveChans: chans, sliceChans, unit, fmtN, fileBase, colorOf, onChange,
-    check() { G.checkId = (G.checkId || 0) + 1; status('Checking cells…'); const c = G.chOrder[0]; worker.postMessage({ cmd: 'check', key: G.checkId, labels: G.res.labels, raw: chans()[c].raw, shape: S.geo.shape, voxel: S.geo.voxel, objs: G.res.objs }); },
-    reopen({ labels, ...session }, start) { const p = G.params; loadLabels(labels, { name: p.file ?? 'the reconstruction', key: fix.E.key, session, start }); } });
+    check() { G.checkId = (G.checkId || 0) + 1; status('Checking cells…'); const c = G.chOrder[0]; worker.postMessage({ cmd: 'check', key: G.checkId, labels: G.res.labels, raw: chans()[c].raw, shape: S.geo.shape, voxel: S.geo.voxel, objs: G.res.objs, flow: G.params.file ? G.flow : null }); },
+    reopen({ labels, ...session }, start) { const p = G.params; loadLabels(labels, { name: p.file ?? 'the reconstruction', key: fix.E.key, session, start, flow: p.file ? G.flow : null }); } });
   function table() {
     if (!G.res) return; const [k, dir] = G.sort, cs = chans(), main = cs[G.params.c], imp = !!G.params.imported;
     const val = (o) => (k === 'mean' ? o.mean[0] : o[k]);

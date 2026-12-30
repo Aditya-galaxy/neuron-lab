@@ -25,7 +25,9 @@ else:
     for p in (3, 4, 5):  # numpy itself never writes protocol 2
         seg(f'v{v}_protocol{p}', gui(m.astype('u2')), p)
 p = f'{out}/list.json'; old = json.load(open(p)) if os.path.exists(p) else {}; json.dump({**old, **L}, open(p, 'w'))
-# web/checks/files/cells_seg.npy: nine box-shaped cells as the Cellpose window saves them (voxel rule repeated in web/checks/openlabels.mjs)
+# web/checks/files/cells_seg.npy: nine box-shaped cells as the Cellpose window saves them, with arrows to each centre (the middle cell's point outwards) (voxel rule repeated in web/checks/openlabels.mjs)
 if '--check-file' in sys.argv:
     z, y, x = np.mgrid[:10, :30, :30]; box = lambda a: (a % 10 >= 2) & (a % 10 < 8); b = ((1 + y // 10 * 3 + x // 10) * 37 * (box(y) & box(x) & (z >= 2) & (z < 8))).astype('u2'); d = gui(b); d['zdraw'] = [None] * 9
+    dy, dx = 4.5 - y % 10, 4.5 - x % 10; far = b == 5 * 37; dy = np.where(far, -dy, dy); dx = np.where(far, -dx, dx); m = np.where(b > 0, 127 / np.hypot(dy, dx), 0); a = np.arctan2(dx, dy) + np.pi  # as cellpose.plot.dx_to_circ
+    d['flows'] = [np.stack([m * (np.cos(a + k * 2 * np.pi / 3) + 1) for k in range(3)], -1).astype('u1'), b.astype('u1')]
     np.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../web/checks/files/cells_seg.npy'), d)

@@ -5,6 +5,7 @@
 
 import { checkAll } from './cells.js';
 import { meshes } from './surface.js';
+import { flowScores, doubt } from './flow.js';
 
 const post = (type, data, transfer) => self.postMessage({ type, ...data }, transfer || []);
 const progress = (msg) => post('progress', { msg });
@@ -16,10 +17,18 @@ self.onmessage = (e) => {
     if (m.cmd === 'preview') { const sm = smoothed(m); post('preview', { field: sm.smooth, otsu: otsu(sm.smooth), range: sm.range }); }
     if (m.cmd === 'run') run(m);
     if (m.cmd === 'labels') imported(m);
-    if (m.cmd === 'check') { const r = checkAll(m.labels, m.raw, m.shape, m.voxel, m.objs, (k, n) => progress(`Checking cells · ${k}/${n}`)); post('checked', { key: m.key, ...r }); }
+    if (m.cmd === 'check') check(m).catch((err) => post('error', { msg: err.message || String(err) }));
   } catch (err) { post('error', { msg: err.message || String(err) }); }
 };
 
+async function check(m) {
+  const r = checkAll(m.labels, m.raw, m.shape, m.voxel, m.objs, (k, n) => progress(`Checking cells · ${k}/${n}`)); let arrows = null;
+  if (m.flow) { // Cellpose's arrows, read from the file one slice at a time; the list works without them
+    progress('Comparing with Cellpose’s own arrows…'); const A = m.shape[1] * m.shape[2] * 3, slab = async (z) => new Uint8Array(await m.flow.blob.slice(m.flow.at + z * A, m.flow.at + (z + 1) * A).arrayBuffer());
+    try { const s = await flowScores(m.labels, m.shape, m.voxel, m.objs, slab); if (s) { arrows = new Map(); for (const o of m.objs) { const d = doubt(s, o.id); if (d) arrows.set(o.id, d); } } } catch (err) { console.warn(err); }
+  }
+  post('checked', { key: m.key, ...r, arrows });
+}
 function smoothed({ raw, shape, voxel, sigma, key }) {
   if (cache && cache.key === key) return cache;
   progress('Smoothing…');

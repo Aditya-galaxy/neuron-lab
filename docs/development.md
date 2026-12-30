@@ -48,6 +48,8 @@ Then, in a Python 3.11 environment called `.venv-cp` with `cellpose<4` and `tiff
 ```
 .venv-cp/bin/python scripts/cellpose_labels.py star28
 .venv-cp/bin/python scripts/judge_prep.py star28 && node scripts/judge_fix.mjs star28
+# the same with Cellpose's own prediction: FLOWS=dir keeps the flow pictures, DUMP=file keeps the rows
+FLOWS=out .venv-cp/bin/python scripts/cellpose_labels.py star28 && DUMP=out/star28.rows node scripts/judge_fix.mjs star28 && node scripts/judge_flow.mjs out out star28
 ```
 `judge_prep.py` writes raw arrays of up to about 300 MB per image to `data/raw/real/cp/`; delete them after each run.
 star27, skull and platy000 were used to choose settings. Judge a change on the other images, and say which you used.

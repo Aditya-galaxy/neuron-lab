@@ -12,7 +12,7 @@ Each stands alone. Comment on its issue before you begin so two people do not do
    *Done when* fewer get worse on images you did not tune on, without losing most of the gains.
 
 ## Harder
-3. **Cells cut into parts.** ([#5](https://github.com/Aditya-galaxy/neuron-lab/issues/5)) The check finds 109 of 253. See `suspicions` in `cells.js`.
+3. **Cells cut into parts.** ([#5](https://github.com/Aditya-galaxy/neuron-lab/issues/5)) The check finds 109 of 253, or 142 when the file holds Cellpose's own prediction. See `suspicions` in `cells.js`.
 4. **Missed cells.** ([#6](https://github.com/Aditya-galaxy/neuron-lab/issues/6)) None of the 7 suggestions tested was a labelled nucleus. See `missed` in `cells.js`. Improve it, or show with
    numbers that it should go.
 

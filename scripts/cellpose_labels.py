@@ -13,5 +13,6 @@ if __name__ == '__main__':
     for n in sys.argv[1:]:
         ip, gp, vz, vx, st = SETS[n]; img = np.squeeze(tifffile.imread(R + ip)).astype(np.float32); v = np.bincount(np.squeeze(tifffile.imread(R + gp)).ravel())[1:]; v = v[v > 0] * vz * vx * vx
         d = (6 * np.median(v) / np.pi) ** (1 / 3) / vx; ms = int((4 / 3) * np.pi * (d / 6) ** 3 * vx / vz); t = time.time(); kw = dict(channels=[0, 0], z_axis=0, diameter=d, min_size=ms)
-        lab = m.eval(img, do_3D=False, stitch_threshold=st, **kw)[0] if st else m.eval(img, do_3D=True, anisotropy=vz / vx, **kw)[0]
+        lab, fl = (m.eval(img, do_3D=False, stitch_threshold=st, **kw) if st else m.eval(img, do_3D=True, anisotropy=vz / vx, **kw))[:2]
+        if os.environ.get('FLOWS'): os.makedirs(os.environ['FLOWS'], exist_ok=True); np.save(f"{os.environ['FLOWS']}/{n}_rgb.npy", fl[0])
         tifffile.imwrite(R + f'cp/{n}.tif', lab.astype(np.uint16), compression='zlib'); print(n, img.shape, int(lab.max()), 'cells', f'{time.time() - t:.0f} s', flush=True)
