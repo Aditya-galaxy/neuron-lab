@@ -147,3 +147,4 @@ body.gene #molPanel { display: none !important; }
 }
 
 @media (max-width: 700px) { #pending { bottom: 122px; } body:not(.probe) #toast { top: 100px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; } } /* below the view buttons */
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

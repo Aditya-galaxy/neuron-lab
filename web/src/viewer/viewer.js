@@ -12,6 +12,7 @@ import { practice } from './practice.js';
 import { readNpy } from './npy.js';
 import { reportText, reportUrl } from './report.js';
 import { setupVR } from '../vr.js';
+import { esc } from './html.js';
 import { toUm, toVox, pointValues, lineProfile, sphereStats, pick3D, createOverlays, toCSV, download } from './measure.js';
 
 const $ = (id) => document.getElementById(id);
@@ -189,7 +190,7 @@ function buildInfo() {
     ['Shown', `level ${S.L} of ${img.levels.length - 1} · ${geo.shape.slice().reverse().join(' × ')} voxels`],
   ];
   if (!known) rows.push(['Units', 'not given in the metadata']);
-  $('dsInfo').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('dsInfo').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   // voxel size override: files without a pixel size (or with a wrong one) make every measurement and the 3D shape wrong
   const v0 = levelGeometry(img, 0).voxel.slice().reverse(), box = $('voxEdit');
   const zWarn = known && img.zUnknown && !img.voxelSetByUser;
@@ -226,7 +227,11 @@ $('timeSl').oninput = (e) => { $('timeLab').textContent = `${e.target.value} / $
 
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 // Layers, as in napari: one row per channel (and one for reconstructed objects); the selected layer shows its controls
-function buildChannels() {
+function buildChannels() { // the rows are made anew each time, so the keyboard focus is put back on the same button
+  const f = document.activeElement, at = f?.closest('#chanList .layer') && f.matches('.eye, .lname') ? [[...$('chanList').children].indexOf(f.closest('.layer')), f.matches('.eye') ? '.eye' : '.lname'] : null;
+  drawChannels(); if (at) $('chanList').children[at[0]]?.querySelector(at[1])?.focus();
+}
+function drawChannels() {
   const el = $('chanList'); el.innerHTML = '';
   const live = S.chans.slice(0, MAXC).map((ch, c) => [ch, c]).filter(([ch]) => ch.raw);
   if (S.selLayer == null || (S.selLayer !== 'obj' && !S.chans[S.selLayer]?.raw)) S.selLayer = live[0]?.[1] ?? null;
@@ -234,7 +239,7 @@ function buildChannels() {
   const row = (sel, inner) => { const d = document.createElement('div'); d.className = 'layer' + (sel ? ' sel' : ''); d.innerHTML = inner; el.append(d); return d; };
   if (seg.G.res) { // labels layer (on top, as in napari)
     const sel = S.selLayer === 'obj', on = $('segShow').checked;
-    const d = row(sel, `<div class="lrow"><button class="eye ${on ? '' : 'off'}" title="Show surfaces">${EYE}</button><span class="swatch" style="background:conic-gradient(#e6a 0 25%,#6be 0 50%,#ad6 0 75%,#fc6 0)"></span><span class="lname">Objects</span><span class="lkind">labels · ${seg.G.res.objs.length}</span></div>
+    const d = row(sel, `<div class="lrow"><button class="eye ${on ? '' : 'off'}" title="Show surfaces" aria-pressed="${on}">${EYE}</button><span class="swatch" style="background:conic-gradient(#e6a 0 25%,#6be 0 50%,#ad6 0 75%,#fc6 0)"></span><button class="lname" aria-pressed="${sel}">Objects</button><span class="lkind">labels · ${seg.G.res.objs.length}</span></div>
       ${sel && !seg.fix.E.on ? `<div class="lctl"><label class="row">Opacity <input type="range" class="op" min="0.2" max="1" step="0.05" value="${$('segOp').value}"/></label><div class="lfoot"><span class="grow dim">Table and exports in Objects</span><button class="tbl">Open</button></div></div>` : ''}`);
     d.querySelector('.eye').onclick = (e) => { e.stopPropagation(); $('segShow').click(); buildChannels(); };
     d.querySelector('.lrow').onclick = () => { S.selLayer = 'obj'; buildChannels(); };
@@ -242,9 +247,9 @@ function buildChannels() {
   }
   for (const [ch, c] of live) {
     const sel = S.selLayer === c, { min, max } = ch.st, step = ch.raw instanceof Float32Array || ch.raw instanceof Float64Array ? (max - min) / 1000 || 0.001 : 1;
-    const d = row(sel, `<div class="lrow"><button class="eye ${ch.on ? '' : 'off'}" title="Show">${EYE}</button><input type="color" class="swatch" value="${ch.color}" title="Colour"/><span class="lname">${ch.label}</span><span class="lkind">image</span></div>
-      ${sel ? `<div class="lctl"><div class="dim">Contrast limits</div><div class="clim"><input type="number" class="loN" step="any"/><input type="number" class="hiN" step="any"/></div>
-        <div class="win"><input type="range" class="lo" min="${min}" max="${max}" step="${step}" value="${ch.win[0]}"/><input type="range" class="hi" min="${min}" max="${max}" step="${step}" value="${ch.win[1]}"/></div>
+    const d = row(sel, `<div class="lrow"><button class="eye ${ch.on ? '' : 'off'}" title="Show" aria-label="Show ${esc(ch.label)}" aria-pressed="${!!ch.on}">${EYE}</button><input type="color" class="swatch" value="${ch.color}" title="Colour" aria-label="Colour of ${esc(ch.label)}"/><button class="lname" aria-pressed="${sel}">${esc(ch.label)}</button><span class="lkind">image</span></div>
+      ${sel ? `<div class="lctl"><div class="dim">Contrast limits</div><div class="clim"><input type="number" class="loN" step="any" aria-label="Darkest value shown"/><input type="number" class="hiN" step="any" aria-label="Brightest value shown"/></div>
+        <div class="win"><input type="range" class="lo" aria-label="Darkest value shown" min="${min}" max="${max}" step="${step}" value="${ch.win[0]}"/><input type="range" class="hi" aria-label="Brightest value shown" min="${min}" max="${max}" step="${step}" value="${ch.win[1]}"/></div>
         <div class="lfoot"><label class="chk"><input type="checkbox" class="invC" ${ch.invert ? 'checked' : ''}/> Invert</label><span class="grow"></span><button class="auto" title="Contrast limits from the 0.5–99.9 percentiles">Auto</button></div>
         <div class="dim small">Data range ${fmtVal(min)} – ${fmtVal(max)} · ${S.img.levels[S.L].dtype}</div></div>` : ''}`);
     const q = (k) => d.querySelector(k);
@@ -280,9 +285,9 @@ function applyAll() {
 }
 
 // render settings
-function setMode(m) { vol.uniforms.uMode.value = +m; [...$('modeSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.m === String(m))); $('densRow').style.opacity = +m === 1 ? 1 : 0.4; }
+function setMode(m) { vol.uniforms.uMode.value = +m; [...$('modeSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.m === String(m))); $('densRow').style.opacity = +m === 1 ? 1 : 0.4; $('densSl').disabled = +m !== 1; }
 $('modeSeg').onclick = (e) => { if (e.target.dataset.m != null) setMode(e.target.dataset.m); };
-$('densRow').style.opacity = 0.4;
+$('densRow').style.opacity = 0.4; $('densSl').disabled = true;
 $('gammaSl').oninput = (e) => { S.gamma = +e.target.value; vol.uniforms.uGamma.value = S.gamma; applyAll(); };
 $('densSl').oninput = (e) => (vol.uniforms.uDensity.value = +e.target.value);
 $('brightSl').oninput = (e) => (vol.uniforms.uBright.value = +e.target.value);
@@ -299,7 +304,7 @@ function buildCrop() {
   if ($('cropRows').childElementCount) return;
   ['x', 'y', 'z'].forEach((k, i) => {
     const r = document.createElement('div'); r.className = 'cropRow';
-    r.innerHTML = `<span>${k}</span><input type="range" min="0" max="1" step="0.005" value="0"/><input type="range" min="0" max="1" step="0.005" value="1"/>`;
+    r.innerHTML = `<span>${k}</span><input type="range" min="0" max="1" step="0.005" value="0" aria-label="Crop ${k}, from"/><input type="range" min="0" max="1" step="0.005" value="1" aria-label="Crop ${k}, to"/>`;
     const [lo, hi] = r.querySelectorAll('input');
     lo.oninput = () => { crop.min[i] = Math.min(+lo.value, crop.max[i] - 0.01); vol.setCrop(crop.min, crop.max); };
     hi.oninput = () => { crop.max[i] = Math.max(+hi.value, crop.min[i] + 0.01); vol.setCrop(crop.min, crop.max); };
@@ -344,7 +349,7 @@ function showReadout(p, vals) {
   $('readout').innerHTML = `<div><b>x</b> ${p[2]} <b>y</b> ${p[1]} <b>z</b> ${p[0]} <span class="dim">voxel, level ${S.L}</span></div>
     <div class="dim">${pos.slice().reverse().map((v) => fmtUm(v, known)).join(', ')}</div>
     ${(() => { const s = seg.idAt(p); return s ? `<div>${s.replace(/^segment (\d+)/, 'Segment <span class="segId">$1</span>')}</div>` : ''; })()}
-    ${vals.map((v, i) => `<div><i style="background:${chans[i].color}"></i>${chans[i].label}: <b>${fmtVal(v)}</b></div>`).join('')}`;
+    ${vals.map((v, i) => `<div><i style="background:${chans[i].color}"></i>${esc(chans[i].label)}: <b>${fmtVal(v)}</b></div>`).join('')}`;
   $('sbPos').textContent = `x ${p[2]}  y ${p[1]}  z ${p[0]}  (${pos.slice().reverse().map((v) => fmtUm(v, known)).join(', ')})`;
   $('sbVals').innerHTML = vals.map((v, i) => `<i style="background:${chans[i].color}"></i>${fmtVal(v)}`).join('');
 }
@@ -423,9 +428,9 @@ function refreshMeasures() {
   if (!M.list.length) list.innerHTML = '<p class="dim">None yet. Pick Point, Line or Sphere above.</p>';
   else list.innerHTML = M.list.map((m) => {
     const r = m.res; let head = '', rows = '';
-    if (m.type === 'point') { head = ''; rows = ch.map((c, j) => `<div><i style="background:${c.color}"></i>${c.label}: <b>${fmtN(r.vals[j])}</b></div>`).join(''); }
-    if (m.type === 'line') { head = fmtL(r.length); rows = ch.map((c, j) => { let mx = -Infinity, mn = Infinity, s = 0; for (const v of r.vals[j]) { mx = Math.max(mx, v); mn = Math.min(mn, v); s += v; } return `<div><i style="background:${c.color}"></i>${c.label}: mean <b>${fmtN(s / r.vals[j].length)}</b> · ${fmtN(mn)}–${fmtN(mx)}</div>`; }).join(''); }
-    if (m.type === 'sphere') { head = `r ${fmtL(m.r)} · ${r.n.toLocaleString()} voxels · ${fmtN(r.volume)} ${unit()}³`; rows = ch.map((c, j) => { const s = r.chans[j]; return `<div><i style="background:${c.color}"></i>${c.label}: mean <b>${fmtN(s.mean)}</b> ± ${fmtN(s.sd)} · max ${fmtN(s.max)} · sum ${fmtN(s.sum)}</div>`; }).join(''); }
+    if (m.type === 'point') { head = ''; rows = ch.map((c, j) => `<div><i style="background:${c.color}"></i>${esc(c.label)}: <b>${fmtN(r.vals[j])}</b></div>`).join(''); }
+    if (m.type === 'line') { head = fmtL(r.length); rows = ch.map((c, j) => { let mx = -Infinity, mn = Infinity, s = 0; for (const v of r.vals[j]) { mx = Math.max(mx, v); mn = Math.min(mn, v); s += v; } return `<div><i style="background:${c.color}"></i>${esc(c.label)}: mean <b>${fmtN(s / r.vals[j].length)}</b> · ${fmtN(mn)}–${fmtN(mx)}</div>`; }).join(''); }
+    if (m.type === 'sphere') { head = `r ${fmtL(m.r)} · ${r.n.toLocaleString()} voxels · ${fmtN(r.volume)} ${unit()}³`; rows = ch.map((c, j) => { const s = r.chans[j]; return `<div><i style="background:${c.color}"></i>${esc(c.label)}: mean <b>${fmtN(s.mean)}</b> ± ${fmtN(s.sd)} · max ${fmtN(s.max)} · sum ${fmtN(s.sum)}</div>`; }).join(''); }
     return `<div class="m ${m.id === M.sel ? 'sel' : ''}" data-id="${m.id}"><div class="mTop"><i style="background:${m.color}"></i><b>${m.name}</b> <span class="dim">${head}</span><button class="del" title="Delete">×</button></div><div class="mVals">${rows}</div></div>`;
   }).join('');
   const sel = M.list.find((m) => m.id === M.sel);

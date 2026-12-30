@@ -70,7 +70,8 @@
   </header>
 
   <main id="app">
-    <aside id="vleft" class="dock hidden">
+    <h1 class="srOnly">Neuron Lab Viewer</h1>
+    <aside id="vleft" class="dock hidden" aria-label="Layers and display">
       <section>
         <h3>Layers</h3>
         <div id="chanList"></div>
@@ -119,7 +120,7 @@
       <div id="dropHint" class="hidden">Drop to open</div>
     </div>
 
-    <aside id="vright" class="dock hidden">
+    <aside id="vright" class="dock hidden" aria-label="Tools and results">
       <div id="fixBox" class="hidden">
         <div class="fixTop"><b>Check and fix cells</b><button id="fixHelp" title="Keys and how the list works">?</button><button id="fixDone" title="Keep the corrected cells and go back to the Viewer">Done</button></div>
         <div id="fixResume" class="hidden"></div>
@@ -137,12 +138,12 @@
         <button data-tab="views" class="on">Slices</button><button data-tab="meas">Measurements</button><button data-tab="objects">Objects</button><button data-tab="info">Image</button>
       </div>
 
-      <div class="tab" data-tab="views">
+      <div class="tab" data-tab="views" tabindex="0" role="region" aria-label="Slices">
         <div id="slices"></div>
         <div id="readout"><span class="dim">Hover a slice to read values. Click to move the crosshair; scroll to step through slices.</span></div>
       </div>
 
-      <div class="tab hidden" data-tab="meas">
+      <div class="tab hidden" data-tab="meas" tabindex="0" role="region" aria-label="Measurements">
         <p id="toolHint" class="dim"></p>
         <div id="measures">
           <div class="mHead"><h3>Results</h3><button id="csvBtn" title="All measurements as CSV">Export CSV</button><button id="clearBtn">Clear</button></div>
@@ -153,7 +154,7 @@
         </div>
       </div>
 
-      <div class="tab hidden" data-tab="objects">
+      <div class="tab hidden" data-tab="objects" tabindex="0" role="region" aria-label="Objects">
         <div id="layerBox" class="hidden">
           <h4>Segmentation layer</h4>
           <p class="dim small">The dataset's own cell labels (Neuroglancer precomputed), read for the box that is loaded. Click a cell on a slice or in 3D to see its ID and shape.</p>
@@ -197,7 +198,7 @@
         </div>
       </div>
 
-      <div class="tab hidden" data-tab="info">
+      <div class="tab hidden" data-tab="info" tabindex="0" role="region" aria-label="Info">
         <h2 id="dsName">Image</h2>
         <dl id="dsInfo"></dl>
         <details id="voxEdit"></details>
@@ -265,7 +266,7 @@
   <input id="folderIn" type="file" webkitdirectory multiple hidden />
   <input id="ozxIn" type="file" accept=".ozx,.zip,.tif,.tiff,.btf,.tf8,.npy" multiple hidden />
   <input id="labIn" type="file" accept=".tif,.tiff,.btf,.tf8,.npy" hidden />
-  <div id="smallNote"><span>The Viewer is made for a computer with a mouse. On a screen this small, parts of it will not fit. The <a href="/zoom">human zoom</a> suits a phone better.</span><button type="button" onclick="this.parentElement.remove()">OK</button></div>
+  <div id="smallNote" role="note"><span>The Viewer is made for a computer with a mouse. On a screen this small, parts of it will not fit. The <a href="/zoom">human zoom</a> suits a phone better.</span><button type="button" onclick="this.parentElement.remove()">OK</button></div>
   <div id="toast" class="hidden"></div>
   <script type="module" src="/src/viewer/viewer.js"></script>
 </body>

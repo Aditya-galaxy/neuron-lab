@@ -66,7 +66,7 @@ code { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .eye svg { width: 15px; height: 15px; } .eye.off { color: var(--faint); opacity: .55; }
 .swatch { width: 14px; height: 14px; border: 1px solid rgba(255,255,255,.25); border-radius: 3px; padding: 0; background: none; overflow: hidden; }
 .swatch::-webkit-color-swatch-wrapper { padding: 0; } .swatch::-webkit-color-swatch { border: 0; } .swatch::-moz-color-swatch { border: 0; }
-.lname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lkind { color: var(--dim); font-size: 10.5px; }
+.lname { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lkind { color: var(--dim); font-size: 10.5px; } .layer.sel .lkind { color: #a9acb3; }
 .lctl { padding: 4px 6px 8px 31px; }
 .lctl .clim { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 2px 0 4px; }
 .lctl .clim input[type=number] { width: 100%; }
@@ -191,3 +191,5 @@ body.fixing #toolbar, body.fixing #rtabs, body.fixing #vright > .tab { display: 
 /* problem report */
 #repDlg { width: min(600px, calc(100vw - 32px)); } #repDlg textarea { width: 100%; box-sizing: border-box; resize: vertical; background: var(--bg); color: var(--fg); border: 1px solid var(--line2); border-radius: 5px; padding: 7px 9px; font: inherit; line-height: 1.45; } #repText { font: 11.5px/1.5 ui-monospace, Menlo, monospace; }
 .repL { display: block; margin: 10px 0 4px; } button.link { background: none; border: 0; padding: 0; color: var(--accent, #6ea8ff); text-decoration: underline; cursor: pointer; font: inherit; } #toast button { margin-left: 6px; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#fixList button.on .dim, #fixList button:hover .dim { color: #a9acb3; }

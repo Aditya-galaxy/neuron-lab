@@ -91,7 +91,7 @@ export async function openImage({ store, name }, onBytes = () => {}) {
     const o = omero?.channels?.[c];
     return {
       label: o?.label || (nC > 1 ? `Channel ${c + 1}` : name),
-      color: o?.color ? '#' + o.color.replace('#', '').padStart(6, '0') : nC === 1 ? '#ffffff' : COLORS[c % COLORS.length],
+      color: /^#?[0-9a-f]{1,8}$/i.test(o?.color) ? '#' + o.color.replace('#', '').padStart(6, '0') : nC === 1 ? '#ffffff' : COLORS[c % COLORS.length],
       window: o?.window && o.window.end > o.window.start ? [o.window.start, o.window.end] : null,
       visible: o?.active !== false && c < 6,
     };

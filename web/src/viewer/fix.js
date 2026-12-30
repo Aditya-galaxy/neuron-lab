@@ -1,6 +1,7 @@
 // "Check and fix cells": lists the cells of a label image that look wrong, and edits them (merge, split, delete, paint,
 // erase, add) on a large slice with a 3D view beside it. Every edit is one operation { idx, before, after }, so undo, the
 // change log and autosave all follow from it. Cells that are not touched keep their voxels and their IDs.
+import { esc } from './html.js';
 import * as THREE from 'three';
 import { split, brush, fillBetween, fitOutline, measureCell, facts, suspicions } from './cells.js';
 import { meshes } from './surface.js';
@@ -134,7 +135,6 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   function tool(t, quiet) { E.tool = t; if (E.after && t !== 'select') { E.after = null; E.plan = null; } if (t !== 'split') E.seeds = []; if (t !== 'paint') E.fresh = false; document.querySelectorAll('#fixTools [data-ft]').forEach((b) => b.classList.toggle('on', b.dataset.ft === t)); $('fixBrush').classList.toggle('hidden', t !== 'paint' && t !== 'erase'); if (!quiet) panel(); big.redraw(); }
 
   const gap = (o) => { const f = E.F.get(o.id); if (!f || f.pieces < 2) return false; const [, Y, X] = S.geo.shape, b = o.bbox, L = R().labels; for (let z = b[0] + 1; z < b[3]; z++) { let hit = false; for (let y = b[1]; y <= b[4] && !hit; y++) for (let x = b[2], i = (z * Y + y) * X + x; x <= b[5]; x++, i++) if (L[i] === o.id) { hit = true; break; } if (!hit) return true; } return false; };
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   function panel() {
     if (!E.on) return; const bad = warn(), it = cur(), o = obj(E.sel[0]), n = E.list?.length ?? 0, b = (a, t, cls = '', k = '') => `<button data-fix="${a}" class="${cls}">${t}${k ? `<kbd>${k}</kbd>` : ''}</button>`; const kept = E.list?.findIndex((x) => x.id === E.cur); if (kept >= 0) E.at = kept;
     const checked = [...E.state].filter(([id, s]) => obj(id) && s).length;

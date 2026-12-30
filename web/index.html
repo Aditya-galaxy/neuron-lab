@@ -86,7 +86,7 @@
       <figure class="shot viewerShot"><img src="/img/viewer.jpg" width="1440" height="880" loading="lazy" alt="Neuron Lab Viewer showing a two-channel confocal stack: layers list, 3D maximum-intensity projection and orthogonal slices" /></figure>
       <div class="grid4 by3">
         <div><h3>Open</h3><p>TIFF (plain, ImageJ hyperstack, OME-TIFF, BigTIFF) and OME-Zarr (NGFF v0.4, v0.5, sharded) from a file, folder or URL, and Neuroglancer precomputed volumes such as MICrONS, H01 and the FlyEM hemibrain: open the whole volume, crop, then load the crop at full detail, with the dataset's own cell labels on top (click a cell to see its ID, then load the dataset's own mesh of the whole cell around the box). Voxel size is read from the metadata; missing values are flagged and can be set.</p></div>
-        <div><h3>Check and fix</h3><p>Open an image with its Cellpose or StarDist labels. The Viewer lists cells that look merged, cut, missed or loosely outlined; you merge, split, repaint or refit them to the image, then export the corrected labels, measurements and a log of every change. <a href="/viewer?practice">Try it on a synthetic image</a>.</p></div>
+        <div><h3>Check and fix</h3><p>Open an image with its Cellpose or StarDist labels. The Viewer lists cells that look merged, cut, missed or loosely outlined; you merge, split, repaint or refit them to the image, then export the corrected labels, measurements and a log of every change. <a class="under" href="/viewer?practice">Try it on a synthetic image</a>.</p></div>
         <div><h3>View</h3><p>Maximum-intensity projection and volume rendering, up to four channels with contrast limits, XY / YZ / XZ slices at true aspect ratio, resolution pyramids, VR on a headset.</p></div>
         <div><h3>Measure</h3><p>Point values, line profiles (trilinear) and spherical regions (count, volume, mean, SD, min, max, sum) per channel, exported as CSV with the voxel size and level used.</p></div>
         <div><h3>Reconstruct</h3><p>Gaussian smoothing, Otsu threshold, hole filling and a distance-transform watershed split touching objects. Per-object volume, shape and intensity; exports as CSV, label TIFF and OBJ.</p></div>
@@ -100,7 +100,7 @@
     <section class="wrap block" id="validation">
       <h2>Validation</h2>
       <p class="sub">The reconstruction is tested against expert annotations with default settings and the voxel size each dataset's authors publish; nothing is tuned per dataset. A predicted object counts as a match when its intersection over union with a ground-truth object is at least 0.5. Counts are summed over all images in a set.</p>
-      <div class="tableWrap">
+      <div class="tableWrap" role="region" tabindex="0" aria-label="Validation results">
         <table class="data">
           <thead><tr><th>Dataset</th><th>Ground truth</th><th>Found</th><th>Matched</th><th>F1</th><th>Mean IoU</th></tr></thead>
           <tbody>
@@ -115,7 +115,7 @@
       </div>
       <h3 class="tblHead" id="cellpose">Compared with a learned model: Cellpose 3</h3>
       <p class="sub">The same annotations, run through Cellpose 3's pretrained <code>nuclei</code> and <code>cyto3</code> models without fine-tuning, in its two 3D modes: full 3D, and 2D slices joined across z (stitch threshold 0.25). Cellpose was given the median annotated object size of each image set, the published voxel spacing and a minimum size of a sphere one sixth of that diameter, the same rule our method uses. F1 at IoU ≥ 0.5; the best score in each row is in bold.</p>
-      <div class="tableWrap">
+      <div class="tableWrap" role="region" tabindex="0" aria-label="Comparison with Cellpose 3">
         <table class="data">
           <thead><tr><th>Dataset</th><th>Ours</th><th>Cellpose 3D nuclei</th><th>Cellpose 3D cyto3</th><th>Slices nuclei</th><th>Slices cyto3</th></tr></thead>
           <tbody>

@@ -29,6 +29,9 @@ A first visit to the Cortex tour downloads about 11 MB of data (8.3 MB of it the
   never undoes the last fix, that Enter only moves on, and the warning about a result cut into slices.
 - `checks/openlabels.mjs` (run by `pages.mjs`): opens a Cellpose-style `_seg.npy`, checks what the page says about files it cannot use, and
   the problem report. For the reader itself, `scripts/make_test_npy.py OUT` then `node scripts/test_npy.mjs OUT` compares it with numpy.
+- `checks/a11y.mjs` (run by `pages.mjs`): runs [axe-core](https://github.com/dequelabs/axe-core) (WCAG 2.1 A and AA rules) on every page and on the cell fixer in use.
+  It finds missing names and weak contrast. It cannot tell whether the site works well with a screen reader, which nobody has tested. The WCAG 2.2 rule of 24-pixel targets is left out: some controls are smaller.
+- Text that comes from a file or a link (such as a channel name) must go through `esc()` in `src/viewer/html.js` before it is put into `innerHTML`; `pages.mjs` opens a file with HTML in its name.
 - `checks/pages.mjs`: opens the home page, human zoom, Viewer (with a small 3D TIFF) and Cortex tour in Chrome with other sites blocked. In the tour it loads all 148 shapes with one download stuck, checks that clicks never pick hidden cells, and that a clicked neuron gets its finer shape.
 
 GitHub runs them on every push (`.github/workflows/checks.yml`). It never sees files that git ignores, so only the check before a deploy can catch those.

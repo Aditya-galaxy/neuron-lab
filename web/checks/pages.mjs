@@ -1,7 +1,7 @@
 // Opens the built pages in Chrome and uses them. Requests to other sites are blocked, so only our own files count.
 //   node checks/pages.mjs [folder]      (needs Google Chrome; set CI=1 for software rendering)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core'; import { fixCells, fitOutlines } from './fixcells.mjs'; import { openLabels } from './openlabels.mjs';
+import { chromium } from 'playwright-core'; import { fixCells, fitOutlines } from './fixcells.mjs'; import { openLabels } from './openlabels.mjs'; import { a11y } from './a11y.mjs';
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.resolve(process.argv[2] || path.join(web, 'dist'));
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => {
@@ -30,11 +30,11 @@ async function check(name, url, job, { quiet = false } = {}) {
 const opened = (page) => page.waitForFunction(() => !document.getElementById('loading'));
 
 await Promise.all([
-  check('home page opens', '/', async (page, open) => { await open(); must(await page.locator('h1').first().isVisible(), 'no heading'); must(await page.locator('a[href="/tour"]').count(), 'no link to the tour'); }),
+  check('home page opens', '/', async (page, open) => { await open(); must(await page.locator('h1').first().isVisible(), 'no heading'); must(await page.locator('a[href="/tour"]').count(), 'no link to the tour'); await a11y(page, 'the home page'); await page.setViewportSize({ width: 390, height: 800 }); await a11y(page, 'the home page on a phone'); await page.goto(home + '/404.html'); await a11y(page, 'the “not found” page'); }),
 
   check('human zoom opens with its steps', '/zoom', async (page, open) => {
     await open(); await page.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'));
-    const n = await page.locator('#rail > *').count(); must(n >= 20, `only ${n} steps`);
+    const n = await page.locator('#rail > *').count(); must(n >= 20, `only ${n} steps`); await a11y(page, 'the human zoom');
   }),
 
   check('viewer opens a small 3D TIFF', '/viewer', async (page, open) => {
@@ -42,11 +42,16 @@ await Promise.all([
     const parts = [Buffer.from([0x49, 0x49, 42, 0, 8, 0, 0, 0])]; const ifd = 2 + 12 * 9 + 4;
     for (let z = 0; z < D; z++) { const at = head + z * (ifd + img), n = Buffer.alloc(2), nx = Buffer.alloc(4); n.writeUInt16LE(9); nx.writeUInt32LE(z < D - 1 ? at + ifd + img : 0);
       parts.push(n, tag(256, 4, W), tag(257, 4, H), tag(258, 3, 8), tag(259, 3, 1), tag(262, 3, 1), tag(273, 4, at + ifd), tag(277, 3, 1), tag(278, 4, H), tag(279, 4, img), nx, Buffer.from(Array.from({ length: img }, (_, k) => (k * 7 + z * 40) % 256))); }
-    await page.setInputFiles('#ozxIn', { name: 'small.tif', mimeType: 'image/tiff', buffer: Buffer.concat(parts) });
+    const evil = 'small <img src=x onerror=document.title=String.fromCharCode(33)>'; await page.setInputFiles('#ozxIn', { name: evil + '.tif', mimeType: 'image/tiff', buffer: Buffer.concat(parts) });
     await page.waitForFunction(() => window.__viewer.S.geo); const s = await page.evaluate(() => [...window.__viewer.S.geo.shape].join('×')); must(s === `${D}×${H}×${W}`, 'read as ' + s);
+    must((await page.locator('#chanList .lname').textContent()).includes('<img'), 'the name of the file is not shown as it is'); must(!(await page.locator('#app img[src=x]').count()), 'the name of a file was run as HTML');
+    await a11y(page, 'the Viewer');
   }),
 
-  check('viewer checks and fixes cells, undoes, resumes and exports', '/viewer?practice', (page, open) => fixCells(page, open), { quiet: 'console' }),
+  check('viewer checks and fixes cells, undoes, resumes and exports', '/viewer?practice', async (page, open) => { await fixCells(page, open); await a11y(page, 'the cell fixer');
+    const cur = () => page.evaluate(() => { const E = window.__viewer.seg.fix.E; return JSON.stringify([E.cur, E.log.length, [...E.state]]); }), was = await cur(); await page.locator('#chanList .lname').last().focus(); // Enter on a layer picks the layer, twice, and leaves the cells alone
+    await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); must(await page.evaluate(() => window.__viewer.S.selLayer === 0 && document.activeElement.matches('#chanList .lname')), 'Enter on a layer does not pick it and stay there'); must((await cur()) === was, 'Enter on a layer changed a cell');
+    await a11y(page, 'the settings of an image layer'); }, { quiet: 'console' }),
 
   check('viewer opens Cellpose files, explains what it cannot open, and prepares a report', '/viewer', async (page, open) => { await openLabels(page, open); }, { quiet: 'console' }),
 
@@ -54,7 +59,7 @@ await Promise.all([
     await open(); const low = await page.evaluate(() => { const L = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }; return [...document.querySelectorAll('button.primary, #hello .fmt')].map((b) => { const s = getComputedStyle(b), bg = b.matches('button') ? s.backgroundColor : 'rgb(0,0,0)', [x, y] = [L(s.color), L(bg)].sort((a, b) => b - a); return [b.textContent.slice(0, 30), +((x + 0.05) / (y + 0.05)).toFixed(2)]; }).filter((x) => x[1] < 4.5); });
     must(!low.length, 'too little contrast: ' + JSON.stringify(low)); must(await page.locator('[data-act=openBoth]').isVisible(), 'no button for image and labels together'); must(await page.locator('#smallNote').isHidden(), 'the phone note shows on a computer');
     const [ch] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-act=openBoth]')]); must(ch.isMultiple(), 'only one file can be chosen');
-    await page.setViewportSize({ width: 375, height: 700 }); must(await page.locator('#smallNote').isVisible(), 'no note on a phone'); const fits = await page.evaluate(() => document.getElementById('hello').getBoundingClientRect().right <= innerWidth); must(fits, 'the start page is wider than the phone');
+    await a11y(page, 'the start page'); await page.setViewportSize({ width: 375, height: 700 }); must(await page.locator('#smallNote').isVisible(), 'no note on a phone'); const fits = await page.evaluate(() => document.getElementById('hello').getBoundingClientRect().right <= innerWidth); must(fits, 'the start page is wider than the phone'); await a11y(page, 'the start page on a phone');
   }),
 
   check('viewer fits loose outlines to the image', '/viewer?practice', fitOutlines),
@@ -66,12 +71,15 @@ await Promise.all([
 ]);
 
 // on its own: 5.3 million triangles are heavy without a graphics card
-await check('cortex tour loads, survives a stuck download, and clicks pick what is shown', '/tour', async (page, open) => {
+await check('cortex tour loads and survives a stuck download', '/tour', async (page, open) => {
   let asked = 0; await page.route('**/cells/43.drc', (r) => (++asked === 1 ? undefined : r.continue())); // the first try never gets an answer
   await open(); await opened(page); await page.waitForFunction(() => { const p = document.getElementById('pending'); return /^Could not/.test(p.textContent) || (p.classList.contains('hidden') && window.__lab.meshes > 0); });
   const said = await page.locator('#pending').textContent(); must(!said, `the page says "${said}"`);
   const n = await page.evaluate(() => window.__lab.meshes); must(n === 148, `${n} of 148 shapes`); must(asked === 2, `the stuck shape was asked for ${asked} times, not 2`);
   must(await page.locator('#vrBtn').isHidden(), 'the VR button shows without a headset');
+});
+await check('cortex tour clicks pick what is shown', '/tour', async (page, open) => { // apart from the one above, so that each stays well under 30 s
+  await open(); await opened(page); await page.waitForFunction(() => document.getElementById('pending').classList.contains('hidden') && window.__lab.meshes === 148);
   const sweep = (mode, dots) => page.evaluate(async ([mode, dots]) => {
     const $ = (i) => document.getElementById(i), cv = window.__lab.renderer.domElement; cv.setPointerCapture = cv.releasePointerCapture = () => {};
     document.querySelector(`[data-mode=${mode}]`).click(); const before = $('showSomas').checked; if (dots !== null && before !== dots) $('showSomas').click();
@@ -99,6 +107,7 @@ await check('cortex tour gives a clicked neuron its finer shape', '/tour', async
   const now = await Promise.all(cells.map(tri)), light = now.slice(0, 2), kept = now.slice(2);
   must(cells.slice(0, 2).every((i, k) => seen[i] > 4 * light[k]), 'a clicked neuron did not get a finer shape and then give it back: ' + JSON.stringify({ seen, now }));
   must(cells.slice(2).every((i, k) => kept[k] === seen[i]), 'the last four clicked neurons did not keep the finer shape: ' + JSON.stringify({ seen, now }));
+  await a11y(page, 'the cortex tour');
 });
 server.close();
 if (failed) { console.error(`\n${failed} check${failed > 1 ? 's' : ''} failed`); process.exit(1); }

@@ -187,7 +187,7 @@ function buildLayerGuides() {
     b.onclick = () => { S.layersOn[L] = !S.layersOn[L]; b.classList.toggle('off', !S.layersOn[L]); refreshVisibility(); };
     lb.appendChild(b);
   }
-  const cb = document.createElement('select'); cb.id = 'colorBy';
+  const cb = document.createElement('select'); cb.id = 'colorBy'; cb.setAttribute('aria-label', 'Colour neurons by');
   cb.innerHTML = '<option value="activity">Colour: activity</option><option value="orientation">Colour: preferred orientation</option><option value="layer">Colour: layer</option>';
   Object.assign(cb.style, { marginTop: '8px', width: '100%', font: 'inherit', fontSize: '12px', background: 'rgba(255,255,255,.06)', color: 'inherit', border: '1px solid rgba(255,255,255,.1)', borderRadius: '6px', padding: '4px' });
   cb.onchange = () => { S.colorBy = cb.value; };

@@ -1,13 +1,13 @@
 /* Neuron Lab homepage: light, typographic, in the style of scientific software project sites. */
 :root {
-  --fg: #16181d; --dim: #5d636e; --faint: #8a909b; --line: #e3e5e9; --bg: #fff; --soft: #f6f7f9;
+  --fg: #16181d; --dim: #5d636e; --faint: #6b717b; --line: #e3e5e9; --bg: #fff; --soft: #f6f7f9;
   --accent: #2563d9; --accent-dark: #1c4fb3;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg);
   font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+a { color: var(--accent); text-decoration: none; } a:hover, .sub a, #sources li a, .under { text-decoration: underline; text-underline-offset: 2px; }
 code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 1px 4px; border-radius: 3px; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .dim { color: var(--dim); }
@@ -47,7 +47,7 @@ h3 { font-size: 16px; margin: 0 0 6px; }
 .fig img { width: 100%; height: auto; border-radius: 8px; display: block; background: #000; }
 .fig figcaption { font-size: 14px; color: var(--dim); } .fig figcaption b { color: var(--fg); }
 
-.tableWrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.tableWrap:focus-visible { outline: 2px solid var(--accent); } .tableWrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
 table.data { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 table.data th { text-align: right; font-weight: 600; background: var(--soft); padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 table.data td { text-align: right; padding: 10px 14px; border-top: 1px solid var(--line); }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { toCSV, download } from './measure.js';
 import { labelTiff } from './labeltiff.js';
 import { openSegmentation, openMeshes } from './precomputed.js';
+import { esc } from './html.js';
 import { createFixer } from './fix.js';
 import { loadCellMesh, cellGeometry, cellObj, boxOutline, boxMarker } from './cellmesh.js';
 
@@ -37,7 +38,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, controls, $, to
 
   function setup() { // after a dataset or level loads
     const relayer = G.layer?.on, cell = G.cell; clear(); if (cell && G.layer) { G.cell = cell; placeCell(); } G.field = null; G.thr = null; G.autoNext = true;
-    const cs = chans(); $('segCh').innerHTML = cs.map((c, i) => `<option value="${i}">${c.label}</option>`).join('');
+    const cs = chans(); $('segCh').innerHTML = cs.map((c, i) => `<option value="${i}">${esc(c.label)}</option>`).join('');
     const g = S.geo, ext = Math.min(...g.shape.map((n, i) => (n > 1 ? n * g.voxel[i] : Infinity))), minV = Math.min(...g.voxel.filter((v, i) => g.shape[i] > 1));
     if (!G.userSmooth) $('segSmooth').value = +minV.toPrecision(2);
     if (!G.userDiam) { $('segDiam').value = ''; $('segDiam').placeholder = 'auto'; }
@@ -103,7 +104,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, controls, $, to
     const n = Z * Y * X;
     $('fixRow').classList.toggle('hidden', imp || !objs.length); $('segRes').classList.toggle('hidden', !objs.length);
     if (file) { nearest(); $('layerNote').textContent = '';
-      $('segSum').innerHTML = `<b>${objs.length.toLocaleString()}</b> cells from ${file.replace(/</g, '&lt;')}${G.session?.log.length ? `, with ${G.session.log.length.toLocaleString()} change${G.session.log.length === 1 ? '' : 's'}` : ''} · median volume <b>${fmtN(q(0.5))}</b> ${unit()}³ (middle half ${fmtN(q(0.25))}–${fmtN(q(0.75))})${m.mesh.skipped ? ' · too many to draw as surfaces; they are shown on the slices' : ''}`;
+      $('segSum').innerHTML = `<b>${objs.length.toLocaleString()}</b> cells from ${esc(file)}${G.session?.log.length ? `, with ${G.session.log.length.toLocaleString()} change${G.session.log.length === 1 ? '' : 's'}` : ''} · median volume <b>${fmtN(q(0.5))}</b> ${unit()}³ (middle half ${fmtN(q(0.25))}–${fmtN(q(0.75))})${m.mesh.skipped ? ' · too many to draw as surfaces; they are shown on the slices' : ''}`;
       $('segNote').textContent = `Labels read from the file; IDs are the ones in the file. Volumes and intensities come from the voxels; surface area is measured on the smoothed surface and is an estimate.`;
       table(); onChange(); if (G.wantFix) { G.wantFix = false; startFix(); } return; }
     if (imp) {
@@ -147,7 +148,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, controls, $, to
     const val = (o) => (k === 'mean' ? o.mean[0] : o[k]);
     const rows = [...G.res.objs].sort((a, b) => dir * (val(a) - val(b))).slice(0, 400);
     const th = (key, label) => `<th data-k="${key}" class="${G.sort[0] === key ? 'on' : ''}">${label}${G.sort[0] === key ? (dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
-    $('segTable').innerHTML = `<table><thead><tr>${th('id', G.params?.imported ? 'Segment ID' : '#')}${th('volume', `Volume ${unit()}³`)}${imp ? '' : th('eqd', `Diam. ${unit()}`)}${th('mean', `Mean ${main.label}`)}${imp ? '' : th('nn', `Nearest ${unit()}`)}</tr></thead><tbody>${rows.map((o) => {
+    $('segTable').innerHTML = `<table><thead><tr>${th('id', G.params?.imported ? 'Segment ID' : '#')}${th('volume', `Volume ${unit()}³`)}${imp ? '' : th('eqd', `Diam. ${unit()}`)}${th('mean', `Mean ${esc(main.label)}`)}${imp ? '' : th('nn', `Nearest ${unit()}`)}</tr></thead><tbody>${rows.map((o) => {
       const c = colorOf(o.id); return `<tr data-id="${o.id}" class="${o.id === G.sel ? 'sel' : ''}"><td class="${o.segId ? 'sid' : ''}"><i style="background:rgb(${c})"></i>${o.segId ?? o.fid}${o.edge ? '<span class="edge" title="Touches the edge of the image: may be cut off">◧</span>' : ''}</td><td>${fmtN(o.volume)}</td>${imp ? '' : `<td>${fmtN(o.eqd)}</td>`}<td>${fmtN(o.mean[0])}</td>${imp ? '' : `<td>${fmtN(o.nn)}</td>`}</tr>`;
     }).join('')}</tbody></table>${G.res.objs.length > 400 ? `<p class="dim">Showing 400 of ${G.res.objs.length.toLocaleString()}; the CSV has all of them.</p>` : ''}`;
   }
@@ -179,7 +180,7 @@ export function createSegmenter({ S, vol, slices, scene, camera, controls, $, to
     $('segDetail').innerHTML = `${o.segId ? `<b>Segment <span class="segId">${o.segId}</span></b>${o.edge ? ' <span class="dim">· continues outside this box</span>' : ''}` : `<b>Object ${o.fid}</b>${o.edge ? ' <span class="dim">· touches the image edge</span>' : ''}`}<br>
       centre ${pos.slice().reverse().map((v) => fmtN(v)).join(', ')} ${unit()} · ${o.voxels.toLocaleString()} voxels<br>
       ${o.segId ? `volume in this box <b>${fmtN(o.volume)}</b> ${unit()}³ · surface ≈ ${fmtN(o.area)} ${unit()}²` : `volume <b>${fmtN(o.volume)}</b> ${unit()}³ · diameter ${fmtN(o.eqd)} ${unit()} (sphere of equal volume) · surface ≈ ${fmtN(o.area)} ${unit()}² · sphericity ${o.sph.toFixed(2)}`}<br>
-      ${names.map((nm, j) => `${nm}: mean <b>${fmtN(o.mean[j])}</b> · max ${fmtN(o.max[j])} · sum ${fmtN(o.sum[j])}`).join('<br>')}${o.segId && G.layer?.sg.hasMeshes ? cellPanel(o) : ''}`;
+      ${names.map((nm, j) => `${esc(nm)}: mean <b>${fmtN(o.mean[j])}</b> · max ${fmtN(o.max[j])} · sum ${fmtN(o.sum[j])}`).join('<br>')}${o.segId && G.layer?.sg.hasMeshes ? cellPanel(o) : ''}`;
   }
 
   // ---------- the dataset's own mesh of the selected segment (whole cell, beyond the box) ----------
