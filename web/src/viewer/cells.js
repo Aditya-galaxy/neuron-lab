@@ -247,23 +247,25 @@ export function checkAll(lab, raw, shape, voxel, objs, tick = () => {}) {
 /** Where the image puts the edge of one cell: halfway in brightness between the cell's own typical
  *  value (median of its brighter part) and what surrounds it, after a light blur. Voxels of other cells are never taken. Returns { idx (image indices of the new outline), same (overlap with the
  *  label, 0..1), share (new / old size), contrast (difference in units of the background's spread) } or null if there is no clear edge. */
-export function fitOutline(lab, raw, shape, voxel, o, { level = 0.5, reach = 0.15, quick = false } = {}) {
-  const [Z, Y, X] = shape, dia = Math.cbrt((6 * o.volume) / Math.PI), pad = voxel.map((v, k) => (shape[k] > 1 ? Math.max(2, Math.ceil((reach * dia) / v)) : 0)), lo = [0, 1, 2].map((k) => Math.max(0, o.bbox[k] - pad[k])), hi = [0, 1, 2].map((k) => Math.min(shape[k] - 1, o.bbox[k + 3] + pad[k]));
+export function fitOutline(lab, raw, shape, voxel, o, { level = 0.5, reach = 0.15, quick = false, wide = false } = {}) {
+  const [Z, Y, X] = shape, dia = Math.cbrt((6 * o.volume) / Math.PI), near = Math.max(reach * dia, wide ? 5 * Math.min(voxel[1], voxel[2]) : 0), pad = voxel.map((v, k) => (shape[k] > 1 ? Math.max(2, Math.ceil(near / v)) : 0)), lo = [0, 1, 2].map((k) => Math.max(0, o.bbox[k] - pad[k])), hi = [0, 1, 2].map((k) => Math.min(shape[k] - 1, o.bbox[k + 3] + pad[k]));
   const [dz, dy, dx] = [0, 1, 2].map((k) => hi[k] - lo[k] + 1), n = dz * dy * dx, own = new Uint8Array(n), other = new Uint8Array(n), a = new Float32Array(n), pos = (i) => ((((i / (dy * dx)) | 0) + lo[0]) * Y + (((i / dx) | 0) % dy) + lo[1]) * X + (i % dx) + lo[2];
   for (let i = 0; i < n; i++) { const j = pos(i), l = lab[j]; a[i] = raw[j]; if (l === o.id) own[i] = 1; else if (l) other[i] = 1; }
   const s = Math.min(voxel[1], voxel[2]), blur = () => { for (const [k, st, len] of [[2, 1, dx], [1, dx, dy], [0, dy * dx, dz]]) { // by one xy voxel, less along a coarse z
     const w = Math.exp(-0.5 * (voxel[k] / s) ** 2), t = 1 / (1 + 2 * w), line = new Float32Array(len); if (len < 2) continue;
     for (let u = 0; u < n; u += st * len) for (let i = u; i < u + st; i++) { for (let q = 0; q < len; q++) line[q] = a[i + q * st]; for (let q = 0; q < len; q++) a[i + q * st] = t * (line[q] + w * (line[q ? q - 1 : 0] + line[q < len - 1 ? q + 1 : q])); }
   } };
-  const sharp = a.slice(); blur(); const im = a.slice(), dim = [dz, dy, dx], away = (m) => edt(Uint8Array.from(m, (v) => 1 - v), dim, voxel), first = away(own), q = (v, f) => v[Math.floor(f * (v.length - 1))], near = reach * dia; let inside = own, out = first, keep, contrast;
+  const main = (mask) => { const seen = new Int32Array(n), st = []; let best = 0, bn = 0, c = 0; // the connected part that holds most of the cell
+    for (let i = 0; i < n; i++) { if (!mask[i] || seen[i]) continue; seen[i] = ++c; st.push(i); let k = 0; while (st.length) { const j = st.pop(), x = j % dx, y = ((j / dx) | 0) % dy, z = (j / (dy * dx)) | 0; if (own[j]) k++; for (const [e, ok] of [[1, x < dx - 1], [-1, x > 0], [dx, y < dy - 1], [-dx, y > 0], [dy * dx, z < dz - 1], [-dy * dx, z > 0]]) if (ok && mask[j + e] && !seen[j + e]) { seen[j + e] = c; st.push(j + e); } } if (k > bn) { bn = k; best = c; } }
+    return best ? Uint8Array.from(seen, (v) => (v === best ? 1 : 0)) : null; };
+  const sharp = a.slice(); blur(); const im = a.slice(), dim = [dz, dy, dx], away = (m) => edt(Uint8Array.from(m, (v) => 1 - v), dim, voxel), first = away(own), q = (v, f) => v[Math.floor(f * (v.length - 1))]; let inside = own, out = first, keep, contrast, lights;
   for (let turn = 0; turn < 2; turn++) { // the second time around, what counts as cell and as background follows the first outline, not the label
     const bgv = [], fgv = []; for (let i = 0; i < n; i++) { if (inside[i]) fgv.push(im[i]); else if (!other[i] && out[i] >= 0.4 * near && out[i] <= 1.5 * near) bgv.push(im[i]); } // background: near the cell but past its rim
-    if (bgv.length < 20 || fgv.length < 20) { if (keep) break; return null; } const B = Float32Array.from(bgv).sort(), F = Float32Array.from(fgv).sort(), bg = q(B, 0.5), hot = q(F, 0.85), core = F.filter((v) => v > (bg + hot) / 2), fg = core.length ? q(core, 0.5) : hot, sd = Math.max(1e-6, (q(B, 0.84) - q(B, 0.16)) / 2); if (!(fg > bg)) { if (keep) break; return null; } if (!turn) contrast = (fg - bg) / sd;
+    if (bgv.length < 20 || fgv.length < 20) { if (keep) break; return null; } const B = Float32Array.from(bgv).sort(), F = Float32Array.from(fgv).sort(), bg = q(B, 0.5), hot = q(F, 0.85), core = F.filter((v) => v > (bg + hot) / 2), fg = core.length ? q(core, 0.5) : hot, sd = Math.max(1e-6, (q(B, 0.84) - q(B, 0.16)) / 2); if (!(fg > bg)) { if (keep) break; return null; } if (!turn) { contrast = (fg - bg) / sd; lights = [bg, fg]; }
     const thr = bg + level * (fg - bg), mask = new Uint8Array(n); for (let i = 0; i < n; i++) if (!other[i] && im[i] > thr && (own[i] || first[i] <= near)) mask[i] = 1;
-    const seen = new Int32Array(n), st = []; let best = 0, bn = 0, c = 0; // the connected part that holds most of the cell
-    for (let i = 0; i < n; i++) { if (!mask[i] || seen[i]) continue; seen[i] = ++c; st.push(i); let k = 0; while (st.length) { const j = st.pop(), x = j % dx, y = ((j / dx) | 0) % dy, z = (j / (dy * dx)) | 0; if (own[j]) k++; for (const [e, ok] of [[1, x < dx - 1], [-1, x > 0], [dx, y < dy - 1], [-dx, y > 0], [dy * dx, z < dz - 1], [-dy * dx, z > 0]]) if (ok && mask[j + e] && !seen[j + e]) { seen[j + e] = c; st.push(j + e); } } if (k > bn) { bn = k; best = c; } }
-    if (!best) { if (keep) break; return null; } keep = new Uint8Array(n); for (let i = 0; i < n; i++) if (seen[i] === best) keep[i] = 1;
-    for (let z = 0; z < dz; z++) { const A = dy * dx, open = new Uint8Array(A), b = z * A, push = (k) => { if (!open[k] && !keep[b + k]) { open[k] = 1; st.push(k); } }; for (let x = 0; x < dx; x++) { push(x); push((dy - 1) * dx + x); } for (let y = 0; y < dy; y++) { push(y * dx); push(y * dx + dx - 1); } // fill dark holes, slice by slice
+    const best = main(mask);
+    if (!best) { if (keep) break; return null; } keep = best;
+    for (let z = 0; z < dz; z++) { const A = dy * dx, open = new Uint8Array(A), b = z * A, st = [], push = (k) => { if (!open[k] && !keep[b + k]) { open[k] = 1; st.push(k); } }; for (let x = 0; x < dx; x++) { push(x); push((dy - 1) * dx + x); } for (let y = 0; y < dy; y++) { push(y * dx); push(y * dx + dx - 1); } // fill dark holes, slice by slice
       while (st.length) { const k = st.pop(), x = k % dx, y = (k / dx) | 0; if (x) push(k - 1); if (x < dx - 1) push(k + 1); if (y) push(k - dx); if (y < dy - 1) push(k + dx); } for (let k = 0; k < A; k++) if (!open[k] && !other[b + k]) keep[b + k] = 1; }
     let size = 0; for (let i = 0; i < n; i++) size += keep[i]; out = null; if (quick || size < 1.25 * o.voxels) break; inside = keep; out = away(keep); // only a label drawn too small needs it: its surroundings were partly the cell itself
   }
@@ -279,8 +281,11 @@ export function fitOutline(lab, raw, shape, voxel, o, { level = 0.5, reach = 0.1
     const l = fall[k - 1], r = fall[k + 1], d = l - 2 * fall[k] + r;
     if (c > 20 && rim > 0.9 * (m / c) && Math.abs(k - H) < 6 && d < 0) move = (k - H + (0.5 * (l - r)) / d) * w;
   }
-  for (let i = 0; i < n; i++) left += keep[i] = a[i] < move && !other[i] ? 1 : 0; if (!left) return null;
+  for (let i = 0; i < n; i++) left += keep[i] = a[i] < move && !other[i] ? 1 : 0; if (!left) return null; if (!quick) { keep = main(keep); if (!keep) return null; }
   const idx = []; let both = 0; for (let i = 0; i < n; i++) if (keep[i]) { idx.push(pos(i)); if (own[i]) both++; }
-  return { idx, same: both / (idx.length + o.voxels - both), share: idx.length / o.voxels, contrast };
+  const fit = { idx, same: both / (idx.length + o.voxels - both), share: idx.length / o.voxels, contrast, lights };
+  if (!quick && !wide && fit.share < 0.9) { // it shrank. Was the label too large, or so small that its surroundings were the cell itself? Then it is clearly darker further out, and that is the background to use
+    const f = fitOutline(lab, raw, shape, voxel, o, { level, reach: 2 * reach, wide: true }); if (f && lights[0] - f.lights[0] > 0.3 * (lights[1] - lights[0])) return f; }
+  return fit;
 }
 

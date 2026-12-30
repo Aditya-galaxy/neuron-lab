@@ -142,7 +142,9 @@ export function createSegmenter({ S, vol, slices, scene, camera, controls, $, to
   function startFix() { if (!G.res?.objs.length) return; onFix(); fix.start({ key: G.params.key ?? `${S.fileKey}|${S.L}|${S.t}|reconstructed|${JSON.stringify(G.params)}`, restore: G.session }); }
   const fix = createFixer({ G, S, vol, slices, camera, controls, $, toast, status, liveChans: chans, sliceChans, unit, fmtN, fileBase, colorOf, onChange,
     check() { G.checkId = (G.checkId || 0) + 1; status('Checking cells…'); const c = G.chOrder[0]; worker.postMessage({ cmd: 'check', key: G.checkId, labels: G.res.labels, raw: chans()[c].raw, shape: S.geo.shape, voxel: S.geo.voxel, objs: G.res.objs, flow: G.params.file ? G.flow : null }); },
-    reopen({ labels, ...session }, start) { const p = G.params; loadLabels(labels, { name: p.file ?? 'the reconstruction', key: fix.E.key, session, start, flow: p.file ? G.flow : null, numbered: p.numbered }); } });
+    reopen({ labels, ...session }, start) { const p = G.params, go = () => loadLabels(labels, opts), opts = { name: p.file ?? 'the reconstruction', key: fix.E.key, session, start, flow: p.file ? G.flow : null, numbered: p.numbered };
+      if (!session.voxel || S.img.voxelSetByUser) return go(); // progress from an earlier visit: the voxel size typed in then comes back with it
+      return S.setVoxel(session.voxel).then(go).then(() => toast(`Your changes are back, and so is the voxel size you set (${session.voxel.slice().reverse().map((v) => +v.toPrecision(3)).join(' × ')} µm).`, 6000)); } });
   function table() {
     if (!G.res) return; const [k, dir] = G.sort, cs = chans(), main = cs[G.params.c], imp = !!G.params.imported;
     const val = (o) => (k === 'mean' ? o.mean[0] : o[k]);

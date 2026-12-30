@@ -205,13 +205,16 @@ function buildInfo() {
   $('voxApply').onclick = () => {
     const want = ['z', 'y', 'x'].map((k) => +$(`vox_${k}`).value);
     if (want.some((w) => !(w > 0))) { toast('Enter all three sizes in µm'); return; }
-    const cur = levelGeometry(img, 0).voxel, r = want.map((w, i) => w / cur[i]);
-    for (const lv of img.levels) ['z', 'y', 'x'].forEach((k, i) => { const j = img.idx[k]; if (j != null) { lv.scale[j] *= r[i]; lv.trans[j] *= r[i]; } });
-    img.unitKnown = true; img.voxelSetByUser = true;
     const fixing = backToFix || seg.fix.E.on, cells = seg.keepLabels(); backToFix = false;
-    loadLevel(S.L).then(() => { if (cells) seg.loadLabels(cells.labels, { ...cells.opts, start: fixing }); }).then(() => toast('Voxel size applied: measurements and segmentation now use µm')).catch((err) => toast(err.message));
+    S.setVoxel(want).then(() => { if (cells) seg.loadLabels(cells.labels, { ...cells.opts, start: fixing }); }).then(() => toast('Voxel size applied: measurements and segmentation now use µm')).catch((err) => toast(err.message));
   };
 }
+/** The voxel size the user gave, in µm (z, y, x), instead of the one in the file; reads the image again. Saved with the fixer's progress. */
+S.setVoxel = (want) => {
+  const img = S.img, cur = levelGeometry(img, 0).voxel, r = want.map((w, i) => w / cur[i]);
+  for (const lv of img.levels) ['z', 'y', 'x'].forEach((k, i) => { const j = img.idx[k]; if (j != null) { lv.scale[j] *= r[i]; lv.trans[j] *= r[i]; } });
+  img.unitKnown = true; img.voxelSetByUser = want; return loadLevel(S.L);
+};
 function buildLevelSelect() {
   const img = S.img;
   $('levelSel').innerHTML = img.levels.map((lv, L) => {

@@ -1,7 +1,7 @@
 // How well does "Check and fix cells" find and repair Cellpose errors? Needs judge_prep.py output.
 //   node --max-old-space-size=6000 scripts/judge_fix.mjs NAME [...]
 import fs from 'node:fs'; import * as C from '../web/src/viewer/cells.js';
-const dir = new URL('../data/raw/real/cp/', import.meta.url).pathname, rd = (f) => { const b = fs.readFileSync(dir + f); return new Uint16Array(b.buffer, b.byteOffset, b.length / 2); }, med = (a) => { a = [...a].sort((x, y) => x - y); return a.length ? a[a.length >> 1] : NaN; }, level = +(process.env.LEVEL || 0.5), all = [];
+const dir = process.env.DIR || new URL('../data/raw/real/cp/', import.meta.url).pathname, rd = (f) => { const b = fs.readFileSync(dir + f); return new Uint16Array(b.buffer, b.byteOffset, b.length / 2); }, med = (a) => { a = [...a].sort((x, y) => x - y); return a.length ? a[a.length >> 1] : NaN; }, level = +(process.env.LEVEL || 0.5), all = [];
 for (const n of process.argv.slice(2)) {
   const J = JSON.parse(fs.readFileSync(dir + n + '.json')), raw = rd(n + '.im'), gt = rd(n + '.gt'), lab = Int32Array.from(rd(n + '.lab')), [Z, Y, X] = J.shape, bb = new Map(), gn = new Map();
   for (let z = 0, i = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++, i++) { if (gt[i]) gn.set(gt[i], (gn.get(gt[i]) || 0) + 1); const l = lab[i]; if (!l) continue; const b = bb.get(l); if (!b) bb.set(l, [z, y, x, z, y, x]); else { if (y < b[1]) b[1] = y; if (x < b[2]) b[2] = x; b[3] = z; if (y > b[4]) b[4] = y; if (x > b[5]) b[5] = x; } }

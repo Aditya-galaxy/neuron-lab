@@ -31,7 +31,7 @@ cells, two missed cells, one false cell and one loose outline.
 - **After a fix:** the panel says what was done, checks the new cells again, and offers Next and Undo. After a split or merge it first shows
   the edge seen in the image in yellow, if that edge is clear: F fits the cells to it, → keeps the plain cut. Enter never changes a cell's shape, except to split at points you placed.
 - **Keep:** progress is saved in the browser (IndexedDB) per image and label file, and offered when the same two files are
-  opened again. Exports: label TIFF (IDs from the file are kept, new cells get new IDs), measurements with a review
+  opened again, with the voxel size you typed in. Exports: label TIFF (IDs from the file are kept, new cells get new IDs), measurements with a review
   column, and a log of every change (time, action, cells, voxels, place).
 - Code: `web/src/viewer/cells.js` (pure functions), `fix.js` (edits and panel), `bigslice.js` (the large slice), `practice.js`.
 
