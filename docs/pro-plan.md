@@ -1,5 +1,7 @@
 # Neuron Lab Pro: from demo to a tool scientists use on their own data
 
+*The plan as written on 2026-12-05, kept for its reasoning. Much of it is built; see [viewer.md](viewer.md).*
+
 ## Where we stand (2026-12-05)
 The current app is a guided tour of one dataset (MICrONS): cortex → synapse → molecules, with VR, hands and voice.
 It can't open a scientist's own images, measure anything, or save results, so it is a demo, not a tool yet.

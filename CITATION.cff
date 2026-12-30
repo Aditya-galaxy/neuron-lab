@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: If you use Neuron Lab, please cite it, and cite the data sets you used (see DATA-LICENSES.md).
+title: "Neuron Lab: check and fix 3D cell segmentations in the browser"
+type: software
+authors:
+  - alias: Aditya-galaxy
+    name: Aditya-galaxy
+url: "https://neuronlab.web.app"
+repository-code: "https://github.com/Aditya-galaxy/neuron-lab"
+license: BSD-3-Clause

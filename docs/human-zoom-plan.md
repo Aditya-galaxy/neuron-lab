@@ -52,7 +52,7 @@ shows it beside the cleft at the same scale. An optional "in place" view would b
 
 ## Milestones
 
-**Status 2026-12-07: milestone 8 shipped** (Mouse beside human: MICrONS mouse visual cortex beside H01 at one scale, with layer thickness, neuron and glia density, and one pyramidal neuron each; checks in the README). Before that, **milestone 7 shipped** (Explore: any of the neuron's 5,444 synapses opened at 4 nm, read live from H01 in the browser). Milestone 6 shipped earlier that day (an inhibitory branch: an inhibitory synapse on the cell body at 4 nm, then a human GABA-A receptor, PDB 6X3Z, with its own card and Model view). Milestone 5 shipped earlier that day (polish: `/zoom` rebuilt as an Apple-style scroll story with How we know and Sources panels, plus a homepage hero made from zoom frames). Milestone 4 shipped earlier that day (receptor PDB 9OOR, human NMDA, beside the synapse, close-up, and a labelled Model view; milestones 2 and 3, the neuron with its synapses and one synapse at 4 nm, shipped the same day; checks in the README). Molecule decision: no full-length human AMPA receptor exists in the PDB, so a human NMDA receptor (also at excitatory spine synapses) replaced it. Milestone 1 shipped 2026-12-06 (https://neuronlab.web.app/zoom). Decisions made on the way:
+**Status 2026-12-07: milestone 8 shipped** (Mouse beside human: MICrONS mouse visual cortex beside H01 at one scale, with layer thickness, neuron and glia density, and one pyramidal neuron each; checks in [human-zoom.md](human-zoom.md)). Before that, **milestone 7 shipped** (Explore: any of the neuron's 5,444 synapses opened at 4 nm, read live from H01 in the browser). Milestone 6 shipped earlier that day (an inhibitory branch: an inhibitory synapse on the cell body at 4 nm, then a human GABA-A receptor, PDB 6X3Z, with its own card and Model view). Milestone 5 shipped earlier that day (polish: `/zoom` rebuilt as an Apple-style scroll story with How we know and Sources panels, plus a homepage hero made from zoom frames). Milestone 4 shipped earlier that day (receptor PDB 9OOR, human NMDA, beside the synapse, close-up, and a labelled Model view; milestones 2 and 3, the neuron with its synapses and one synapse at 4 nm, shipped the same day; checks in [human-zoom.md](human-zoom.md)). Molecule decision: no full-length human AMPA receptor exists in the PDB, so a human NMDA receptor (also at excitatory spine synapses) replaced it. Milestone 1 shipped 2026-12-06 (https://neuronlab.web.app/zoom). Decisions made on the way:
 - BigBrain licence confirmed: CC BY-NC-SA 4.0 (License.txt in the release). Derived files carry the same licence;
   the non-commercial clause matters if the site is ever sold.
 - The H01 paper does not state which hemisphere, so the atlas region is marked on both.
@@ -75,8 +75,7 @@ shows it beside the cleft at the same scale. An optional "in place" view would b
 
 ## Open questions
 
-- **Licence of BigBrain data**: the website images are CC BY-SA; the volume's own terms need confirming on EBRAINS
-  before release (a non-commercial clause would matter if the site is ever sold).
+- **Licence of BigBrain data** (answered): CC BY-NC-SA 4.0; see [DATA-LICENSES.md](../DATA-LICENSES.md).
 - **Which neuron**: a layer 3 pyramidal cell from `proofread_104` (manually proofread, so its synapses are the most
   reliable) is the default choice.
 - **Molecule**: an AMPA receptor (main excitatory receptor) is the default; a GABA-A receptor could pair with the

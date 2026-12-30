@@ -13,7 +13,7 @@ in its own dataset's terms and stated as such:
     (proofread whole cell, 23P, V1, inside the measurement box, soma nearest the middle of L2/3).
 Densities are per mm^3 of tissue as each dataset's voxel size gives it; no correction for shrinkage.
 
-Inputs (token-free public files; see README): data/raw/microns_static/{nucleus_detection_v0.csv, nucleus_neuron_svm.csv,
+Inputs (token-free public files; see docs/human-zoom.md): data/raw/microns_static/{nucleus_detection_v0.csv, nucleus_neuron_svm.csv,
 celltypes_v1412.csv.gz (+_header.csv)}, data/raw/node_data_v1.pkl, data/raw/zoom/{cells.npy, layers2000.npy},
 data/raw/h01_props/segment_properties_info.json.
 Run: uv run --no-project --with 'pandas>=2.2' --with numpy --with cloud-volume --with fast-simplification python scripts/build_zoom_m8.py
