@@ -50,6 +50,13 @@ await Promise.all([
 
   check('viewer opens Cellpose files, explains what it cannot open, and prepares a report', '/viewer', async (page, open) => { await openLabels(page, open); }, { quiet: 'console' }),
 
+  check('viewer start page: buttons readable, both files together, a note on phones', '/viewer', async (page, open) => {
+    await open(); const low = await page.evaluate(() => { const L = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map((x) => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }; return [...document.querySelectorAll('button.primary, #hello .fmt')].map((b) => { const s = getComputedStyle(b), bg = b.matches('button') ? s.backgroundColor : 'rgb(0,0,0)', [x, y] = [L(s.color), L(bg)].sort((a, b) => b - a); return [b.textContent.slice(0, 30), +((x + 0.05) / (y + 0.05)).toFixed(2)]; }).filter((x) => x[1] < 4.5); });
+    must(!low.length, 'too little contrast: ' + JSON.stringify(low)); must(await page.locator('[data-act=openBoth]').isVisible(), 'no button for image and labels together'); must(await page.locator('#smallNote').isHidden(), 'the phone note shows on a computer');
+    const [ch] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-act=openBoth]')]); must(ch.isMultiple(), 'only one file can be chosen');
+    await page.setViewportSize({ width: 375, height: 700 }); must(await page.locator('#smallNote').isVisible(), 'no note on a phone'); const fits = await page.evaluate(() => document.getElementById('hello').getBoundingClientRect().right <= innerWidth); must(fits, 'the start page is wider than the phone');
+  }),
+
   check('viewer fits loose outlines to the image', '/viewer?practice', fitOutlines),
 
   check('cortex tour says so when data is missing', '/tour', async (page, open) => {

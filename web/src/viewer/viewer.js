@@ -164,12 +164,13 @@ async function openLabels(src) { // { file } or { labels, shape, name, key }
   } catch (e) { fail('use the labels', src.name ?? src.file.name, e); }
 }
 const OTHER = /\.(czi|lif|nd2|oib|oif|lsm|ims|vsi|h5|hdf5|npz|mrc|nii|png|jpe?g)$/i;
-function openFiles(files) { // an image, a label file for the open image, or both together
+function openFiles(files, both = false) { // an image, a label file for the open image, or both together
   const lab = files.length > 1 ? files.find((f) => looksLikeLabels(f.name)) : null, img = files.find((f) => f !== lab);
   if (files.length > 1 && !lab) toast(`Opening ${img.name}. To open cell labels with it, put “mask” or “label” in their file name, or use File › Open Cell Labels.`, 7000);
   if (files.length === 1 && S.geo && looksLikeLabels(img.name)) return openLabels({ file: img });
   if (/\.npy$/i.test(img.name)) return fail('open', img.name, new Error(files.length > 1 ? 'only one of the files can be cell labels. Drop the image and one label file.' : 'these are cell labels. Drop the image and this file together, or open the image first.'));
   const other = OTHER.exec(img.name)?.[1].toLowerCase(); if (other) return fail('open', img.name, new Error(/png|jpe?g/.test(other) ? 'it holds one flat picture. Open a 3D stack: TIFF or OME-Zarr.' : `${other.toUpperCase()} files cannot be opened directly. Open it in Fiji, choose File › Save As › Tiff, and open that.`));
+  if (both && files.length === 1) { toast('Image opened without labels. Next, press “Open cell labels…” on the right and choose the _seg.npy or label TIFF.', 9000); showTab('objects'); }
   openSource(fromFileAny(img), lab ? { labels: { file: lab } } : {});
 }
 function openPractice() { const p = practice(); openSource({ image: p.image }, { labels: { labels: p.labels, shape: p.shape, name: 'practice labels', key: 'practice2' } }); return p; }
@@ -527,7 +528,8 @@ $('folderIn').onchange = (e) => {
   e.target.value = '';
 };
 const fromFileAny = (f) => (isTiffName(f.name) ? { tiff: { file: f } } : storeFromZipFile(f));
-$('ozxIn').onchange = (e) => { const f = [...e.target.files]; if (f.length) openFiles(f); e.target.value = ''; };
+$('ozxIn').onchange = (e) => { const f = [...e.target.files], both = S.wantLabels; S.wantLabels = false; if (f.length) openFiles(f, both); e.target.value = ''; };
+$('ozxIn').oncancel = () => (S.wantLabels = false);
 $('labIn').onchange = (e) => { const f = e.target.files[0]; if (f && S.geo) openLabels({ file: f }); e.target.value = ''; };
 
 // drag and drop a .zarr folder (or .ozx file) anywhere
@@ -582,12 +584,13 @@ $('rtabs').onclick = (e) => { if (e.target.dataset.tab) showTab(e.target.dataset
 const click = (id) => $(id).click();
 function act(a) {
   if (a === 'openFile') return click('ozxIn');
+  if (a === 'openBoth') { S.wantLabels = true; return click('ozxIn'); }
   if (a === 'openFolder') return click('folderIn');
   if (a === 'practice') return void openPractice();
   if (a === 'openLabels') { if (S.geo) click('labIn'); return; }
   if (a === 'fix') { showTab('objects'); return click('fixStart'); }
   if (a === 'openUrl') { $('urlDlg').showModal(); $('urlIn').select(); return; }
-  if (a === 'keys') return $('keysDlg').showModal();
+  if (a === 'keys') return $(seg.fix.E.on ? 'fixDlg' : 'keysDlg').showModal();
   if (a === 'report') { $('repText').value = reportText(S, seg); $('repDlg').showModal(); $('repSay').focus(); return; }
   if (a === 'repCopy') return void navigator.clipboard.writeText(`${$('repSay').value.trim()}\n\n${$('repText').value}`.trim()).then(() => toast('Copied. Paste it into your reply or an email.'), () => { $('repText').select(); toast('Could not copy by itself: press ⌘C now.'); });
   if (a === 'repGit') return void window.open(reportUrl($('repSay').value, $('repText').value), '_blank', 'noopener');

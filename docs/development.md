@@ -25,7 +25,8 @@ A first visit to the Cortex tour downloads about 11 MB of data (8.3 MB of it the
 
 - `checks/build.mjs`: no local-only files, normal size, every linked file present, the tour's data complete, and the build newer than the code. Firebase runs it before every deploy and stops the deploy if it fails.
 - `checks/fixcells.mjs` (run by `pages.mjs`): fixes all ten planted mistakes of the practice image with real clicks and compares
-  with the true cells, then undo, redo, paint, fill, reload and continue, export and read back.
+  with the true cells, then undo, redo, paint, fill, reload and continue, export and read back. It also checks that the main button
+  never undoes the last fix, that Enter only moves on, and the warning about a result cut into slices.
 - `checks/openlabels.mjs` (run by `pages.mjs`): opens a Cellpose-style `_seg.npy`, checks what the page says about files it cannot use, and
   the problem report. For the reader itself, `scripts/make_test_npy.py OUT` then `node scripts/test_npy.mjs OUT` compares it with numpy.
 - `checks/pages.mjs`: opens the home page, human zoom, Viewer (with a small 3D TIFF) and Cortex tour in Chrome with other sites blocked. In the tour it loads all 148 shapes with one download stuck, checks that clicks never pick hidden cells, and that a clicked neuron gets its finer shape.

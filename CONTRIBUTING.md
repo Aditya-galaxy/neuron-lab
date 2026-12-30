@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for looking. One person maintains this project, so replies may take a week or more.
+Thank you for wanting to help. One person looks after this project, so a reply can take a week or more.
 
 ## The most useful things you can send
 1. **A stack where the cell fixer fails.** Open an issue with what you expected and what happened. Only share images you are

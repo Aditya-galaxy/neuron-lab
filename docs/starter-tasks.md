@@ -13,7 +13,7 @@ Each stands alone. Comment on its issue before you begin so two people do not do
 
 ## Harder
 3. **Cells cut into parts.** ([#5](https://github.com/Aditya-galaxy/neuron-lab/issues/5)) The check finds 109 of 253, or 142 when the file holds Cellpose's own prediction. See `suspicions` in `cells.js`.
-4. **Missed cells.** ([#6](https://github.com/Aditya-galaxy/neuron-lab/issues/6)) None of the 7 suggestions tested was a labelled nucleus. See `missed` in `cells.js`. Improve it, or show with
+4. **Missed cells.** ([#6](https://github.com/Aditya-galaxy/neuron-lab/issues/6)) None of the 7 suggestions tested was a labelled nucleus. The Viewer hides them until asked. See `missed` in `cells.js`. Improve it, or show with
    numbers that it should go.
 
 How to get the test images and run the scoring: [development.md](development.md).

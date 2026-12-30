@@ -1,17 +1,22 @@
 # Check and fix a segmentation
-For people who already have a 3D result from Cellpose, StarDist or Fiji and spend hours correcting it. Drop the image and
-its labels together (or File › Open Cell Labels), or press "try it on a synthetic image" (`/viewer?practice`), which has ten planted mistakes: three merged pairs, three cut
+For people who already have a 3D result from Cellpose, StarDist or Fiji and spend hours correcting it. Press
+"Open image + cell labels", or drop both files together (or File › Open Cell Labels), or press "try it on a synthetic image" (`/viewer?practice`), which has ten planted mistakes: three merged pairs, three cut
 cells, two missed cells, one false cell and one loose outline.
 - **Labels it opens:** a Cellpose `_seg.npy`, a plain numpy `.npy`, or a label TIFF, the same size as the image and one time point
   at a time. `web/src/viewer/npy.js` reads the masks (2.5 of 26 MB for one real file), then the flow picture slice by slice. It never runs code from
   the file: anything it does not know becomes an inert placeholder. Checked voxel by voxel against numpy 1 and 2 (`scripts/test_npy.mjs`)
-  and on two files saved by Cellpose 3.1.1; files from Cellpose 4 have not been tested.
+  and on files saved by Cellpose 3.1.1 and 4.3 (see below).
 - **Report a problem** (Help menu, the panel, or an error message): prepares a text with the image size, voxel size, number of cells,
   what is on the list and which changes were made. It holds no image, labels or file names. The page sends nothing: you copy it or
   open it as a public GitHub issue.
 - **Find:** every cell is measured and compared with the others in the image. The list gives a plain reason for each: looks
   merged (two centres joined by a neck), looks cut in two (much of its surface lies against one neighbour), in pieces,
-  very large or small, one slice thick, an outline that does not follow the image, faint, or a bright spot with no label.
+  very large or small, one slice thick, an outline that does not follow the image, or faint. Bright spots with no label are shown only on request.
+- **Rough outline, not two cells:** a second centre that holds under 10% of the cell is a lump on the outline, so the button is Fit, not
+  Split. Automatic split never cuts off such a speck. In nine test images these parts held under 2% of the cell, or over 15%, with nothing between.
+- **The whole result looks wrong:** when the typical cell is less than 0.35 times as tall as it is wide, in a stack deep enough to hold whole cells, the
+  Viewer says that slices were probably never joined, and suggests segmenting again before it shows a list. This rests on one bad result (0.08; the
+  other eight images: 0.62 to 2.0), and cells that really are flat will trigger it too. It needs the voxel size.
 - **Cellpose unsure** (only with a `_seg.npy`): Cellpose predicts at every voxel the direction to the centre of its cell. `flow.js` measures
   how well each cell agrees with that, plane by plane, and lists a cell that disagrees at least twice as much as the typical cell in the image.
   It reads the colour picture of the flows (`flows[0]`), which the code of Cellpose 3 and 4 writes from both the window and scripts; its colours hold the direction
@@ -19,6 +24,8 @@ cells, two missed cells, one false cell and one loose outline.
   a model is unsure comes from [VessQC](https://arxiv.org/abs/2511.22236).
 - **Fix:** merge, split (at the neck, or at points you click), delete, paint, erase, new cell, fill between painted slices.
   Painting never takes voxels from a neighbour unless you allow it. Undo and redo for every step.
+- **After a fix:** the panel says what was done, checks the new cells again, and offers Next and Undo. After a split or merge it first shows
+  the edge seen in the image in yellow: F fits the cells to it, → keeps the plain cut. Enter never changes a cell's shape, except to split at points you placed.
 - **Keep:** progress is saved in the browser (IndexedDB) per image and label file, and offered when the same two files are
   opened again. Exports: label TIFF (IDs from the file are kept, new cells get new IDs), measurements with a review
   column, and a log of every change (time, action, cells, voxels, place).
@@ -45,9 +52,12 @@ three images (star27, skull, platy000) and then tested unchanged on six others: 
   and the extra cells that count as right are mostly drawn loosely.
 - Where the outline was the main reason (265 cells with an expert cell to compare), fitting made 204 better and 44 worse (22 of them
   by more than 0.1 IoU). Median IoU went from 0.49 to 0.66, right cells from 130 to 218, and one right cell became wrong.
-- It still misses 276 of the 638 wrong cells (219 with Cellpose's own prediction, below). Dim, crowded data is the weakest: on the confocal stack Cellpose got 8 of 256 cells
-  right and the list found 81 of the 248 wrong ones.
-- Suggestions of missed cells are unproven: on the first three images tested none of 7 matched an expert-labelled nucleus.
+- It still misses 276 of the 638 wrong cells (219 with Cellpose's own prediction, below). 
+- **One of the six images distorts these totals.** On the confocal stack Cellpose got 8 of 256 cells right, and the list found 81 of the 248 wrong ones. We first
+  blamed the dim image. Most of it was our setting: slices were segmented one by one and joined. On the same 300 x 300 crop (152 true cells) that gave 52 right of 230,
+  and full 3D gave 106 right of 140. Without this image, 419 of 842 cells are listed and 281 of them are wrong (67%), out of 390 wrong cells (72%);
+  with Cellpose's own prediction 473 are listed and 325 are wrong (69%), which is 83% of the wrong cells.
+- Suggestions of missed cells are unproven: on the first three images tested none of 7 matched an expert-labelled nucleus. They are hidden until you ask for them.
 - Nobody outside this project has used the tool yet.
 
 With Cellpose's own prediction (rule set on the same three images, then tested once on the same six):
@@ -62,10 +72,25 @@ With Cellpose's own prediction (rule set on the same three images, then tested o
 - It adds 67 cells to the list, and 57 of them are wrong (85%). In all, 571 cells are listed and 419 are wrong (73%).
 - It depends on the image: one synthetic stack gained 14 wrong cells for 5 false alarms, another gained nothing. On its own it ranks wrong
   cells above right ones about as well as the list does (0.72 against 0.69, where 0.5 is guessing); it helps because it finds different ones.
-- Checked in Chrome on two files saved by a script with Cellpose 3.1.1: the same cells as a separate Python calculation. Files saved from the
-  Cellpose window, and any from Cellpose 4, have not been tested; their layout was read from Cellpose's code.
+- Checked in Chrome on two files saved by a script with Cellpose 3.1.1: the same cells as a separate Python calculation.
+- Cellpose 4.3: five files opened with every label and every byte of the flow picture equal to what numpy reads: full 3D and stitched, each saved by a script and by
+  the Cellpose window, and one saved after deleting a cell in the window. The window and the saving code were Cellpose's own; the network output fed to them came from
+  the older cyto3 model, because the new model is a 1 GB download. So the file format is tested, the new model's results are not.
 
-- To repeat: `scripts/cellpose_labels.py`, `judge_prep.py`, `judge_fix.mjs`, and `judge_flow.mjs` for the last table (needs the test images in `data/raw/real`).
+Does the main button help? Right cells (IoU >= 0.5) among the listed ones, on the same six images (`scripts/judge_buttons.mjs`):
+
+| Reason and button | listed | before | after the button | then fitted to the image |
+|---|---|---|---|---|
+| Looks merged: Split | 52 | 6 | 46 | 70 (21 cases better, 2 worse) |
+| Looks cut in two: Merge | 44 | 25 | 21 | 28 (7 better, 0 worse) |
+| Rough outline: Fit | 33 | 6 | 13 | |
+| Loose outline: Fit | 267 | 130 | 220 | |
+
+- "Before" for a cut cell counts the neighbour too. Merging alone moved the neighbour closer to the true cell in 24 cases and further away in 4 (all nine images), but few cross
+  the 0.5 line until the outline is fitted.
+- The six images had been looked at before these buttons were designed, so this table is weaker evidence than the ones above.
+
+- To repeat: `scripts/cellpose_labels.py`, `judge_prep.py`, `judge_fix.mjs`, `judge_buttons.mjs`, and `judge_flow.mjs` for the table with `_seg.npy` (needs the test images in `data/raw/real`).
 
 Speed: a 113 x 660 x 700 stack (52 million voxels, 230 cells) opened in 7 s, was checked in 2 s, and edits took under 0.2 s
 on an Apple laptop. Limits: the image must fit in memory (640 cubed voxels at most), one time point at a time, labels must be

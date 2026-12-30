@@ -5,6 +5,7 @@
 const N6 = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
 const SAME = 0.55; // an outline is listed when it shares less than this with the edge seen in the image
 export const H_FRAC = 0.12; // a peak of the distance map is its own cell if it rises this share of the typical size above the saddle (as in Reconstruct)
+const PART = 0.1; // a second centre with less of the cell than this is a lump on the outline, not a second cell (in nine test images: under 2%, or over 15%)
 
 /** Exact Euclidean distance to the background in µm (Felzenszwalb & Huttenlocher), anisotropic. Outside the box is not background. */
 export function edt(mask, [Z, Y, X], voxel) {
@@ -73,6 +74,12 @@ export function grow(d, mask, [, dy, dx], seeds) {
   return part;
 }
 
+/** The most distinct second centre that holds a real share of the cell; if none does, the most distinct one with its small share. */
+function partner(d, mask, dim, pk, ok = () => true) {
+  let n = 0, first = null; for (const v of mask) n += v;
+  for (const p of pk.slice(1, 6)) { if (!ok(p)) continue; const g = grow(d, mask, dim, [pk[0].i, p.i]); let k = 0; for (const v of g) if (v === 2) k++; const q = { ...p, share: Math.min(k, n - k) / n }; if (q.share >= PART) return first ? { ...q, first: first.share } : q; first ??= q; }
+  return first;
+}
 const at = (c, i) => { const [, dy, dx] = c.dim; return [(i / (dy * dx)) | 0, ((i / dx) | 0) % dy, i % dx]; };
 /** Split a cell. seeds = image voxels [z,y,x] (one per part), or none: separate pieces, else its two most distinct centres,
  *  else two halves across its long axis. Returns { how, parts: [[image index…], …] } largest first, or null if it cannot be split. */
@@ -89,8 +96,8 @@ export function split(lab, shape, voxel, id, bbox, seeds = null) {
       const up = s.map((i) => climb(d, i, c.dim)); // a click beside the centre means that centre
       if (new Set(up).size === s.length) s = up; else { part = nearest(c, voxel, s); } // two points on one hump: divide by distance
     } else {
-      const pk = peaks(d, c.mask, c.dim).filter((p) => p.neck < 0.95);
-      if (pk.length >= 2) { how = 'centres'; s = pk.slice(0, 2).map((p) => p.i); }
+      const pk = peaks(d, c.mask, c.dim), two = partner(d, c.mask, c.dim, pk, (p) => p.neck < 0.95);
+      if (two?.share >= PART) { how = 'centres'; s = [pk[0].i, two.i]; } // never cut off a mere speck
       else { how = 'halves'; part = halves(c, voxel); }
     }
     if (how !== 'halves') {
@@ -147,7 +154,7 @@ export function measureCell(lab, chans, [Z, Y, X], voxel, id, bb) {
 
 /** Shape facts used to judge one cell. */
 export function facts(lab, raw, shape, voxel, o) {
-  const [Z, Y, X] = shape, c = cut(lab, shape, o.id, o.bbox), pc = pieces(c.mask, c.dim), d = edt(c.mask, c.dim, voxel), pk = peaks(d, c.mask, c.dim), n = [Z, Y, X], st = [Y * X, X, 1];
+  const [Z, Y, X] = shape, c = cut(lab, shape, o.id, o.bbox), pc = pieces(c.mask, c.dim), d = edt(c.mask, c.dim, voxel), pk = peaks(d, c.mask, c.dim), two = partner(d, c.mask, c.dim, pk, (p) => p.rise >= 0.05 * pk[0].r), n = [Z, Y, X], st = [Y * X, X, 1];
   const fa = [voxel[1] * voxel[2], voxel[0] * voxel[2], voxel[0] * voxel[1]], touch = new Map(); let area = 0, sh = 0, ns = 0;
   for (let k = 0; k < c.mask.length; k++) {
     if (!c.mask[k]) continue; const i = toImage(c, shape, k), p = at(c, k).map((v, a) => v + c.off[a]);
@@ -157,14 +164,19 @@ export function facts(lab, raw, shape, voxel, o) {
       else { const q2 = q + e; if (q2 >= 0 && q2 < n[a] && !lab[j + e * st[a]]) { sh += raw[j + e * st[a]]; ns++; } } // two voxels out: past the blurred rim
     }
   }
-  return { pieces: pc.n, loose: 1 - pc.size[0] / c.n, deep: pk[0]?.r ?? 0, second: pk[1] ? { rise: pk[1].rise, neck: pk[1].neck, r: pk[1].r } : null, touch: [...touch].sort((a, b) => b[1] - a[1]).slice(0, 8), area, around: ns ? sh / ns : null, slices: o.bbox[3] - o.bbox[0] + 1 };
+  return { pieces: pc.n, loose: 1 - pc.size[0] / c.n, deep: pk[0]?.r ?? 0, second: two?.share >= PART ? { rise: two.rise, neck: two.neck, r: two.r } : null, lump: pk[1] && pk[1].i !== (two?.share >= PART ? two.i : -1) ? { rise: pk[1].rise, neck: pk[1].neck, share: two?.i === pk[1].i ? two.share : two?.first ?? 0 } : null, touch: [...touch].sort((a, b) => b[1] - a[1]).slice(0, 8), area, around: ns ? sh / ns : null, slices: o.bbox[3] - o.bbox[0] + 1 };
 }
 
 const med = (a) => { if (!a.length) return NaN; const s = Float64Array.from(a).sort(); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; };
+// Height over width of the typical cell. Far below 1 in a stack deep enough to hold whole cells: the slices were probably never joined into cells.
+function tall(use, shape, voxel) {
+  const w = use.map((o) => Math.sqrt((o.bbox[4] - o.bbox[1] + 1) * voxel[1] * (o.bbox[5] - o.bbox[2] + 1) * voxel[2])), t = med(use.map((o, k) => ((o.bbox[3] - o.bbox[0] + 1) * voxel[0]) / w[k]));
+  return { tall: t, sliced: use.length >= 20 && t < 0.35 && shape[0] * voxel[0] > med(w) };
+}
 /** What is normal in this image: medians over the cells that do not touch its edge (over all, if few). */
-export function normal(objs, F) {
+export function normal(objs, F, shape, voxel) {
   const inner = objs.filter((o) => !o.edge), use = inner.length >= 8 ? inner : objs, lv = use.map((o) => Math.log(o.volume)), m = med(lv), contrast = use.map((o) => { const f = F.get(o.id); return f?.around == null ? NaN : o.mean[0] - f.around; }).filter(Number.isFinite);
-  return { n: use.length, volume: Math.exp(m), spread: Math.max(0.2, 1.4826 * med(lv.map((v) => Math.abs(v - m)))), deep: med(use.map((o) => F.get(o.id).deep)), slices: med(use.map((o) => F.get(o.id).slices)), contrast: med(contrast), mean: med(use.map((o) => o.mean[0])) };
+  return { n: use.length, volume: Math.exp(m), spread: Math.max(0.2, 1.4826 * med(lv.map((v) => Math.abs(v - m)))), deep: med(use.map((o) => F.get(o.id).deep)), slices: med(use.map((o) => F.get(o.id).slices)), contrast: med(contrast), mean: med(use.map((o) => o.mean[0])), ...tall(use, shape, voxel) };
 }
 
 /** Why a cell looks wrong: [{ kind, score 0..1, text, with? }], strongest first. Hints for a person to check, not verdicts. */
@@ -172,7 +184,9 @@ export function suspicions(o, f, N, byId, F) {
   const out = [], rel = o.volume / N.volume, z = Math.log(rel) / N.spread, times = (v) => (v >= 10 ? v.toFixed(0) : v.toFixed(1)), add = (kind, score, text, w) => out.push({ kind, score: Math.min(1, score), text, with: w });
   if (f.pieces > 1) add('pieces', f.loose > 0.05 ? 0.95 : 0.35 + 4 * f.loose, `In ${f.pieces} separate pieces`);
   const s = f.second;
-  if (f.pieces === 1 && s && s.rise >= H_FRAC * 2 * N.deep) add('merge', 0.45 + 0.4 * (1 - s.neck) + 0.15 * Math.max(0, Math.min(1, Math.log2(rel))), `Two centres joined by a neck ${Math.round(100 * s.neck)}% as wide: may be two cells`);
+  const real = (c) => f.pieces === 1 && c && c.rise >= H_FRAC * 2 * N.deep, u = f.lump;
+  if (!real(s) && real(u)) add('bump', 0.45 + 0.4 * (1 - u.neck), `A small lump sticks out (${u.share < 0.01 ? 'under 1' : Math.round(100 * u.share)}% of the cell): more likely a rough outline than a second cell`);
+  if (real(s)) add('merge', 0.45 + 0.4 * (1 - s.neck) + 0.15 * Math.max(0, Math.min(1, Math.log2(rel))), `Two centres joined by a neck ${Math.round(100 * s.neck)}% as wide: may be two cells`);
   if (z > 2.5) add('big', Math.min(0.85, 0.3 + 0.1 * z), `${times(rel)}× the typical volume`);
   if (z < -2.5 && !o.edge) add('small', Math.min(0.8, 0.25 + 0.1 * -z), `${rel < 0.01 ? 'Under 1' : Math.round(100 * rel)}% of the typical volume`);
   for (const [id, a] of f.touch) { // a fragment: much of its surface lies against one neighbour, and together they are still one normal cell
@@ -182,7 +196,7 @@ export function suspicions(o, f, N, byId, F) {
   const sp = out.find((x) => x.kind === 'split'), sm = out.find((x) => x.kind === 'small'); if (sp && sm) { sp.score = Math.max(sp.score, sm.score); sm.score = sp.score - 0.01; } // the reason that names the fix comes first
   if (f.slices === 1 && N.slices >= 3) add('flat', 0.6, 'Only one slice thick');
   const t = f.fit; if (t && t.contrast >= 4 && t.same < SAME) add('outline', 0.3 + 0.5 * (1 - t.same), t.share < 0.8 ? `Outline holds about ${times(1 / t.share)}× the volume that is bright: may be drawn too large` : t.share > 1.25 ? `The bright region is about ${times(t.share)}× as large: may be drawn too small` : 'Outline does not follow the bright region');
-  const lo = out.find((x) => x.kind === 'outline'), bi = out.find((x) => x.kind === 'big'), why = out.find((x) => x.kind === 'merge') ?? lo; if (lo && bi) { why.score = Math.max(why.score, bi.score, lo.score); bi.score = why.score - 0.02; if (lo !== why) lo.score = Math.min(lo.score, why.score - 0.01); } // same here: large because it is two cells, or because the outline is loose
+  const lo = out.find((x) => x.kind === 'outline'), bi = out.find((x) => x.kind === 'big'), bu = out.find((x) => x.kind === 'bump'), why = out.find((x) => x.kind === 'merge') ?? lo; if (bu && bi) { bu.score = Math.max(bu.score, bi.score); bi.score = bu.score - 0.02; } if (lo && bi) { why.score = Math.max(why.score, bi.score, lo.score); bi.score = why.score - 0.02; if (lo !== why) lo.score = Math.min(lo.score, why.score - 0.01); } // same here: large because it is two cells, or because the outline is loose
   if (f.around != null && N.contrast > 0 && o.mean[0] - f.around < 0.15 * N.contrast) add('dim', 0.6, 'Hardly brighter than what surrounds it: may not be a cell');
   if (f.doubt) add('flow', Math.min(0.3 + 0.1 * Math.min(4, f.doubt), ...out.map((x) => x.score - 0.01)), `Cellpose was unsure here: its own prediction fits this cell ${times(f.doubt)}× worse than usual`); // never first when another reason names the fix
   return out.sort((a, b) => b.score - a.score);
@@ -208,7 +222,7 @@ export function missed(lab, raw, [Z, Y, X], voxel, N, objs, F, limit = 200) {
 /** Whole-image check: shape facts per cell, what is normal here, and likely missed cells. */
 export function checkAll(lab, raw, shape, voxel, objs, tick = () => {}) {
   const F = new Map(); objs.forEach((o, k) => { const f = facts(lab, raw, shape, voxel, o), t = fitOutline(lab, raw, shape, voxel, o); f.fit = t && { same: t.same, share: t.share, contrast: t.contrast }; F.set(o.id, f); if (k % 50 === 49) tick(k + 1, objs.length); });
-  const N = normal(objs, F); return { F, N, missed: missed(lab, raw, shape, voxel, N, objs, F) };
+  const N = normal(objs, F, shape, voxel); return { F, N, missed: missed(lab, raw, shape, voxel, N, objs, F) };
 }
 
 /** Where the image puts the edge of one cell: halfway in brightness between the cell's own typical

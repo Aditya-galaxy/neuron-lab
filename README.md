@@ -27,7 +27,9 @@ Tested on Cellpose 3 results for six images (1,098 cells, 638 wrong) that were n
   so it finds 419 of the 638 wrong cells.
 - For the 265 cells flagged mainly for their outline that could be compared with a reference, "Fit outline" raised the number of right cells from 130 to 218. It made
   204 better and 44 worse.
-- Dim, crowded images are its weakest point, and its "possibly missed" suggestions are unproven.
+- One of the six, a confocal stack, was segmented so badly (8 of 256 cells right) that it should be segmented again, not fixed; the Viewer
+  now says so. Without it: 419 of 842 cells flagged, 281 of them wrong (67%), out of 390 wrong cells (72%).
+- Crowded images where cells are cut into parts are its weakest point. Suggestions of unlabelled cells were wrong in all 7 cases tested, so they are hidden until you ask.
 
 Limits: the image must fit in memory (640 cubed voxels at most) and one time point is open at a time. Method and full table:
 [docs/check-and-fix.md](docs/check-and-fix.md).
