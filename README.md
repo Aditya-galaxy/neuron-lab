@@ -22,7 +22,9 @@ a log of every change. Nothing to install, and your files are not uploaded.
 ## How well does the cell fixer work?
 Tested on Cellpose 3 results for six images (1,098 cells, 638 wrong) that were not used to choose its settings:
 
-- It flagged 504 cells; 362 of them were wrong (72%). It missed the other 276 wrong cells.
+- **The repairs are the stronger part.** Among 52 cells listed as merged, splitting and fitting took right cells from 6 to 70 (one cell can become two right ones).
+- **The list is only a little better than a one-line rule.** It flagged 504 cells and 362 of them were wrong (72%), but 58% of all cells were wrong. Taking the same number
+  of cells with the most unusual size finds 340, and picking at random about 286. It missed the other 276 wrong cells.
 - With a Cellpose `_seg.npy` it also uses Cellpose's own prediction to see where Cellpose was unsure. That adds 67 cells, 57 of them wrong,
   so it finds 419 of the 638 wrong cells.
 - For the 265 cells flagged mainly for their outline that could be compared with a reference, "Fit outline" raised the number of right cells from 130 to 218. It made

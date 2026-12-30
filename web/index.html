@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Neuron Lab · From a whole brain to one molecule</title>
-  <meta name="description" content="Open, measure and reconstruct 3D microscopy and large EM volumes in the browser, and explore a real cubic millimetre of mouse visual cortex from the MICrONS dataset." />
+  <title>Neuron Lab · Check and fix 3D cell segmentations</title>
+  <meta name="description" content="Open a 3D image with its Cellpose, StarDist or Fiji labels, split, merge or refit the cells that are wrong, and export the corrected labels. In your browser, nothing uploaded." />
   <script>if (location.hash === '#genes') location.replace('/tour' + location.hash); /* old links to the gene level */</script>
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/brand/icon-180.png" type="image/png" sizes="180x180" />
@@ -12,11 +12,11 @@
   <meta name="theme-color" content="#17181b" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Neuron Lab" />
-  <meta property="og:title" content="Neuron Lab · From a whole brain to one molecule" />
-  <meta property="og:description" content="Open, measure and reconstruct 3D microscopy and large EM volumes in the browser, and explore a real cubic millimetre of mouse visual cortex from the MICrONS dataset." />
+  <meta property="og:title" content="Neuron Lab · Check and fix 3D cell segmentations" />
+  <meta property="og:description" content="Open a 3D image with its Cellpose, StarDist or Fiji labels, split, merge or refit the cells that are wrong, and export the corrected labels. In your browser, nothing uploaded." />
   <meta property="og:url" content="https://neuronlab.web.app/" />
-  <meta property="og:image" content="https://neuronlab.web.app/img/fig-circuit.jpg" />
-  <meta property="og:image:alt" content="148 proofread neurons from mouse visual cortex (MICrONS) rendered from their surface meshes" />
+  <meta property="og:image" content="https://neuronlab.web.app/img/fix.jpg" />
+  <meta property="og:image:alt" content="The cell fixer: two touching nuclei split into separate cells, beside a list of cells that look wrong" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="/src/home.css" />
 </head>
@@ -25,68 +25,54 @@
     <div class="wrap navIn">
       <a class="logo" href="/"><img class="mark" src="/brand/mark.svg" alt="" width="22" height="25" />Neuron Lab</a>
       <nav>
-        <a href="#data">Data</a><a href="/viewer">Viewer</a><a href="/tour">Cortex tour</a><a href="/zoom">Human zoom</a><a href="#validation">Validation</a><a href="#sources">Data &amp; sources</a>
+        <a href="#fix">Cell fixer</a><a href="/viewer">Viewer</a><a href="/tour">Cortex tour</a><a href="/zoom">Human zoom</a><a href="#validation">Validation</a><a href="#sources">Sources</a>
       </nav>
       <a class="btn primary sm" href="/viewer">Open viewer</a>
     </div>
   </header>
 
   <main>
-    <section class="zHero" aria-labelledby="zHeroTitle">
-      <div class="zHeroText">
-        <div class="zKick">Human zoom</div>
-        <h1 id="zHeroTitle">From a whole brain to one molecule.</h1>
-        <p>Scroll from a human brain down to synapses at 4 nanometres and the receptors that work in them. Every picture is published, measured data, and every change of specimen is stated.</p>
-        <a class="btn primary lg" href="/zoom">Start the zoom</a>
-      </div>
-      <figure class="zFrames" id="zFrames">
-        <img class="on" src="/img/hero/z1.jpg" width="1600" height="900" fetchpriority="high" alt="The BigBrain whole-brain surface with the middle temporal gyrus in orange" data-cap="Whole brain · BigBrain, one person's brain cut into 7,404 sections" />
-        <img src="/img/hero/z2.jpg" width="1600" height="900" loading="lazy" alt="One 20 µm coronal BigBrain section with the middle temporal gyrus outlined" data-cap="One real 20 µm section · BigBrain" />
-        <img src="/img/hero/z3.jpg" width="1600" height="900" loading="lazy" alt="H01 cell bodies coloured by cortical layer in the cubic millimetre of temporal cortex" data-cap="Specimen jump: 1 mm³ of temporal cortex from another person · H01, cells by layer" />
-        <img src="/img/hero/z4.jpg" width="1600" height="900" loading="lazy" alt="One hand-proofread pyramidal neuron from H01 among cell bodies" data-cap="One neuron, traced by hand · H01" />
-        <img src="/img/hero/z5.jpg" width="1600" height="900" loading="lazy" alt="Electron micrograph at 4 nm pixels of one synapse, the neuron's spine outlined green and the axon magenta" data-cap="One synapse at 4 nm pixels · H01 electron microscopy, machine-made outlines" />
-        <img src="/img/hero/z6.jpg" width="1600" height="900" loading="lazy" alt="Surface of a human NMDA-type glutamate receptor, four subunits in blue and tan" data-cap="Specimen jump: one human glutamate receptor · PDB 9OOR, cryo-EM" />
-        <figcaption><span id="zCap">Whole brain · BigBrain, one person's brain cut into 7,404 sections</span><span class="zDots" id="zDots"></span></figcaption>
-      </figure>
-    </section>
-
     <section class="hero wrap">
       <div class="heroText">
-        <h2 class="h1">3D microscopy in the browser</h2>
-        <p class="lead">Open, measure and reconstruct volumetric images without installing anything, and explore a real cubic millimetre of mouse visual cortex.</p>
-        <div class="ctas"><a class="btn primary" href="/viewer">Open the viewer</a><a class="btn" href="/tour">Explore the cortex tour</a></div>
-        <p class="meta">TIFF · OME-TIFF · OME-Zarr · Neuroglancer EM volumes &nbsp;·&nbsp; your files are read locally and never uploaded &nbsp;·&nbsp; research prototype</p>
+        <h1>Check and fix 3D cell segmentations</h1>
+        <p class="lead">Open an image with its Cellpose, StarDist or Fiji labels. Split, merge, repaint or refit the cells that are wrong, then export the corrected labels.</p>
+        <div class="ctas"><a class="btn primary" href="/viewer?practice">Try it on a practice image</a><a class="btn" href="/viewer">Open your own</a></div>
+        <p class="meta">Nothing to install &nbsp;·&nbsp; your files are read in your browser and never uploaded &nbsp;·&nbsp; research prototype, not yet tested by scientists outside the project</p>
       </div>
       <figure class="heroFig">
-        <img src="/img/fig-circuit.jpg" width="2880" height="1800" fetchpriority="high" alt="148 proofread neurons from mouse visual cortex rendered as 3D surfaces, coloured blue, yellow or pink by cortical layer 2/3, 4 or 5, with every recorded cell body shown as a faint point" />
-        <figcaption>148 proofread neurons from the MICrONS reconstruction of mouse visual cortex, coloured by layer call (2/3, 4, 5; white: no layer call), among the 12,894 functionally recorded cell bodies (grey points). Rendered from the data: unsimplified surface meshes (MICrONS level of detail 2, 54 million triangles in all), orthographic side view, brain surface at the top.</figcaption>
+        <img src="/img/fix.jpg" width="1920" height="1140" fetchpriority="high" alt="The cell fixer after one split: two touching nuclei, now outlined and coloured as separate cells on a slice and in 3D, beside the list of cells that look wrong" />
+        <figcaption>One key split two nuclei that had been labelled as one cell. This is the practice image, which is synthetic and has ten planted mistakes.</figcaption>
       </figure>
     </section>
 
-    <section class="band" id="data" aria-labelledby="dataTitle">
-      <div class="wrap">
-        <h2 id="dataTitle">From circuit to synapse</h2>
-        <p class="sub">Rendered from the MICrONS electron-microscopy reconstruction of mouse visual cortex. Every surface is a reconstructed cell membrane; nothing is drawn by hand or generated. Orthographic views, so the scale bars hold across the image.</p>
-        <div class="plates2">
-          <figure class="plate">
-            <img src="/img/fig-neuron.jpg" width="2880" height="1800" loading="lazy" alt="One layer-5 pyramidal neuron reconstructed from electron microscopy, showing its cell body, an apical dendrite rising toward the brain surface and many finer branches" />
-            <figcaption><b>a</b> &nbsp;One proofread layer-5 neuron (MICrONS cell 560530) at mesh level of detail 1 (about 400,000 triangles): the cell body, the apical dendrite rising toward the brain surface, and the other branches of the cell.</figcaption>
-          </figure>
-          <figure class="plate">
-            <img src="/img/fig-synapse.jpg" width="2880" height="1800" loading="lazy" alt="A synapse in 3D: an axon (orange) meets another neuron (blue) at the segmented synaptic cleft (magenta), standing on a grayscale electron-microscope section" />
-            <figcaption><b>b</b> &nbsp;One synapse between two recorded neurons: presynaptic axon (orange), postsynaptic cell (blue) and the synaptic cleft (magenta) on a real EM section (8 nm pixels). Cells are cut at the section to show where they cross it.</figcaption>
-          </figure>
-        </div>
+    <section class="wrap block" id="fix">
+      <h2>What it does, and how well</h2>
+      <div class="grid4 by3">
+        <div><h3>Repair</h3><p>Split at the neck or at points you click, merge, delete, paint and erase. Fit redraws a loose outline along the edge seen in the image. Every step can be undone.</p></div>
+        <div><h3>Find</h3><p>Lists cells that look merged, cut or loosely outlined, and says why. With a Cellpose <code>_seg.npy</code> it also shows where Cellpose itself was unsure.</p></div>
+        <div><h3>Keep</h3><p>Exports the corrected labels as TIFF, measurements as CSV, and a log of every change. Cells you do not touch keep their voxels and their IDs.</p></div>
       </div>
+      <p class="sub fixSub">Tested on six images segmented by Cellpose 3: 1,098 cells, of which 638 were wrong when compared with expert or known labels (overlap, IoU, under 0.5).</p>
+      <div class="tableWrap" role="region" tabindex="0" aria-label="Results of the repairs">
+        <table class="data">
+          <thead><tr><th>Repair, on the cells listed for it</th><th>Cells listed</th><th>Right before</th><th>Right after</th></tr></thead>
+          <tbody>
+            <tr><td>Split, then fit to the image (one listed cell can become two right ones)</td><td>52</td><td>6</td><td>70</td></tr>
+            <tr><td>Fit a loose outline</td><td>267</td><td>130</td><td>220</td></tr>
+            <tr><td>Merge a cell cut in two, then fit</td><td>44</td><td>25</td><td>28</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="sub fixSub"><b>The repairs are stronger than the list.</b> The list named 504 cells and 362 of them were wrong. Simply taking the same number of cells with the most unusual size finds 340, and picking at random about 286. It also missed 276 wrong cells, so look through the rest yourself. We had seen these images before we designed the repairs. <a href="https://github.com/Aditya-galaxy/neuron-lab/blob/main/docs/check-and-fix.md">Method and full results</a>.</p>
     </section>
 
     <section class="wrap block" id="viewer">
-      <h2>Viewer</h2>
+      <h2>The rest of the Viewer</h2>
       <p class="sub">A desktop-style tool for 3D images: layers, contrast limits, orthogonal slices, measurements and object reconstruction. Every number is computed from the raw voxels in the image's physical units.</p>
       <figure class="shot viewerShot"><img src="/img/viewer.jpg" width="1440" height="880" loading="lazy" alt="Neuron Lab Viewer showing a two-channel confocal stack: layers list, 3D maximum-intensity projection and orthogonal slices" /></figure>
       <div class="grid4 by3">
         <div><h3>Open</h3><p>TIFF (plain, ImageJ hyperstack, OME-TIFF, BigTIFF) and OME-Zarr (NGFF v0.4, v0.5, sharded) from a file, folder or URL, and Neuroglancer precomputed volumes such as MICrONS, H01 and the FlyEM hemibrain: open the whole volume, crop, then load the crop at full detail, with the dataset's own cell labels on top (click a cell to see its ID, then load the dataset's own mesh of the whole cell around the box). Voxel size is read from the metadata; missing values are flagged and can be set.</p></div>
-        <div><h3>Check and fix</h3><p>Open an image with its Cellpose or StarDist labels. The Viewer lists cells that look merged, cut, missed or loosely outlined; you merge, split, repaint or refit them to the image, then export the corrected labels, measurements and a log of every change. <a class="under" href="/viewer?practice">Try it on a synthetic image</a>.</p></div>
+        <div><h3>Check and fix</h3><p>Open an image with its Cellpose or StarDist labels. The Viewer lists cells that look merged, cut or loosely outlined; you merge, split, repaint or refit them to the image, then export the corrected labels, measurements and a log of every change. <a class="under" href="/viewer?practice">Try it on a synthetic image</a>.</p></div>
         <div><h3>View</h3><p>Maximum-intensity projection and volume rendering, up to four channels with contrast limits, XY / YZ / XZ slices at true aspect ratio, resolution pyramids, VR on a headset.</p></div>
         <div><h3>Measure</h3><p>Point values, line profiles (trilinear) and spherical regions (count, volume, mean, SD, min, max, sum) per channel, exported as CSV with the voxel size and level used.</p></div>
         <div><h3>Reconstruct</h3><p>Gaussian smoothing, Otsu threshold, hole filling and a distance-transform watershed split touching objects. Per-object volume, shape and intensity; exports as CSV, label TIFF and OBJ.</p></div>
@@ -98,8 +84,8 @@
     </section>
 
     <section class="wrap block" id="validation">
-      <h2>Validation</h2>
-      <p class="sub">The reconstruction is tested against expert annotations with default settings and the voxel size each dataset's authors publish; nothing is tuned per dataset. A predicted object counts as a match when its intersection over union with a ground-truth object is at least 0.5. Counts are summed over all images in a set.</p>
+      <h2>Validation of the reconstruction</h2>
+      <p class="sub">This is the Viewer's own way of finding cells, not the cell fixer. It is tested against expert annotations with default settings and the voxel size each dataset's authors publish; nothing is tuned per dataset. A predicted object counts as a match when its intersection over union with a ground-truth object is at least 0.5. Counts are summed over all images in a set.</p>
       <div class="tableWrap" role="region" tabindex="0" aria-label="Validation results">
         <table class="data">
           <thead><tr><th>Dataset</th><th>Ground truth</th><th>Found</th><th>Matched</th><th>F1</th><th>Mean IoU</th></tr></thead>
@@ -131,6 +117,45 @@
       <div class="cols2">
         <div><h3>Checked</h3><ul><li>TIFF reader: voxel values and sums identical to <code>tifffile</code> for plain, ImageJ and OME-TIFF.</li><li>Threshold masks identical to <code>scipy.ndimage</code>; measurements identical to NumPy on test images.</li><li>Label TIFF export: voxel-identical, calibration read correctly by <code>tifffile</code>.</li></ul></div>
         <div><h3>Limitations</h3><ul><li>Classical methods: one global threshold, so dim or unevenly lit regions fragment; dense tissue needs a learned model.</li><li>An image is loaded into memory at one resolution level (about 17 million voxels per channel).</li><li>Crowded nuclei merge: on Platynereis, F1 falls from 0.97 on the youngest embryos to 0.62 on the oldest.</li><li>Noisy, blurred images defeat a global threshold (StarDist demo set: twice the labelled foreground, F1 0.04). A learned model is the right tool there (Cellpose 3D cyto3: F1 0.57, see the comparison above).</li><li>The default split depth was chosen on these same images, so this table measures the defaults; it is not a held-out benchmark.</li></ul></div>
+      </div>
+    </section>
+
+    <section class="zHero" aria-labelledby="zHeroTitle">
+      <div class="zHeroText">
+        <div class="zKick">Human zoom</div>
+        <h2 id="zHeroTitle">From a whole brain to one molecule.</h2>
+        <p>Scroll from a human brain down to synapses at 4 nanometres and the receptors that work in them. Every picture is published, measured data, and every change of specimen is stated.</p>
+        <a class="btn primary lg" href="/zoom">Start the zoom</a>
+      </div>
+      <figure class="zFrames" id="zFrames">
+        <img class="on" src="/img/hero/z1.jpg" width="1600" height="900" loading="lazy" alt="The BigBrain whole-brain surface with the middle temporal gyrus in orange" data-cap="Whole brain · BigBrain, one person's brain cut into 7,404 sections" />
+        <img src="/img/hero/z2.jpg" width="1600" height="900" loading="lazy" alt="One 20 µm coronal BigBrain section with the middle temporal gyrus outlined" data-cap="One real 20 µm section · BigBrain" />
+        <img src="/img/hero/z3.jpg" width="1600" height="900" loading="lazy" alt="H01 cell bodies coloured by cortical layer in the cubic millimetre of temporal cortex" data-cap="Specimen jump: 1 mm³ of temporal cortex from another person · H01, cells by layer" />
+        <img src="/img/hero/z4.jpg" width="1600" height="900" loading="lazy" alt="One hand-proofread pyramidal neuron from H01 among cell bodies" data-cap="One neuron, traced by hand · H01" />
+        <img src="/img/hero/z5.jpg" width="1600" height="900" loading="lazy" alt="Electron micrograph at 4 nm pixels of one synapse, the neuron's spine outlined green and the axon magenta" data-cap="One synapse at 4 nm pixels · H01 electron microscopy, machine-made outlines" />
+        <img src="/img/hero/z6.jpg" width="1600" height="900" loading="lazy" alt="Surface of a human NMDA-type glutamate receptor, four subunits in blue and tan" data-cap="Specimen jump: one human glutamate receptor · PDB 9OOR, cryo-EM" />
+        <figcaption><span id="zCap">Whole brain · BigBrain, one person's brain cut into 7,404 sections</span><span class="zDots" id="zDots"></span></figcaption>
+      </figure>
+    </section>
+
+    <section class="band" id="data" aria-labelledby="dataTitle">
+      <div class="wrap">
+        <h2 id="dataTitle">From circuit to synapse</h2>
+        <p class="sub">Rendered from the MICrONS electron-microscopy reconstruction of mouse visual cortex. Every surface is a reconstructed cell membrane; nothing is drawn by hand or generated. Orthographic views, so the scale bars hold across the image.</p>
+        <figure class="plate">
+          <img src="/img/fig-circuit.jpg" width="2880" height="1800" loading="lazy" alt="148 proofread neurons from mouse visual cortex rendered as 3D surfaces, coloured blue, yellow or pink by cortical layer 2/3, 4 or 5, with every recorded cell body shown as a faint point" />
+          <figcaption>148 proofread neurons from the MICrONS reconstruction of mouse visual cortex, coloured by layer call (2/3, 4, 5; white: no layer call), among the 12,894 functionally recorded cell bodies (grey points). Rendered from the data: unsimplified surface meshes (MICrONS level of detail 2, 54 million triangles in all), orthographic side view, brain surface at the top.</figcaption>
+        </figure>
+        <div class="plates2">
+          <figure class="plate">
+            <img src="/img/fig-neuron.jpg" width="2880" height="1800" loading="lazy" alt="One layer-5 pyramidal neuron reconstructed from electron microscopy, showing its cell body, an apical dendrite rising toward the brain surface and many finer branches" />
+            <figcaption><b>a</b> &nbsp;One proofread layer-5 neuron (MICrONS cell 560530) at mesh level of detail 1 (about 400,000 triangles): the cell body, the apical dendrite rising toward the brain surface, and the other branches of the cell.</figcaption>
+          </figure>
+          <figure class="plate">
+            <img src="/img/fig-synapse.jpg" width="2880" height="1800" loading="lazy" alt="A synapse in 3D: an axon (orange) meets another neuron (blue) at the segmented synaptic cleft (magenta), standing on a grayscale electron-microscope section" />
+            <figcaption><b>b</b> &nbsp;One synapse between two recorded neurons: presynaptic axon (orange), postsynaptic cell (blue) and the synaptic cleft (magenta) on a real EM section (8 nm pixels). Cells are cut at the section to show where they cross it.</figcaption>
+          </figure>
+        </div>
       </div>
     </section>
 

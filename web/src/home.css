@@ -85,7 +85,7 @@ table.data tr.ref td { color: var(--dim); }
 .zHero { background: #000; color: #f2f3f5; padding: 76px 24px 40px; text-align: center; overflow: hidden; }
 .zHeroText { max-width: 760px; margin: 0 auto; }
 .zKick { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: #e3a33b; font-weight: 600; margin-bottom: 14px; }
-.zHero h1 { font-size: clamp(38px, 6vw, 72px); line-height: 1.03; letter-spacing: -.035em; margin: 0 0 18px; color: #fff; }
+.zHero h2 { font-size: clamp(38px, 6vw, 72px); line-height: 1.03; letter-spacing: -.035em; margin: 0 0 18px; color: #fff; }
 .zHero p { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.5; color: #a9aeb6; margin: 0 auto 28px; max-width: 640px; }
 .btn.lg { padding: 12px 24px; font-size: 17px; border-radius: 999px; }
 .zFrames { position: relative; max-width: 1200px; margin: 0 auto; aspect-ratio: 16 / 9; }
@@ -93,5 +93,7 @@ table.data tr.ref td { color: var(--dim); }
 .zFrames img.on { opacity: 1; }
 .zFrames figcaption { position: absolute; left: 0; right: 0; bottom: -34px; font-size: 13.5px; color: #8b9099; display: flex; justify-content: center; gap: 18px; align-items: center; flex-wrap: wrap; }
 .zDots { display: inline-flex; gap: 7px; } .zDots button { width: 7px; height: 7px; border-radius: 50%; border: 0; padding: 0; background: #3d4048; cursor: pointer; } .zDots button.on { background: #fff; }
-.zHero + .hero { padding-top: 72px; }
+.zHero { margin-top: 64px; padding-bottom: 84px; }
+.fixSub { margin: 32px 0 14px; } .tableWrap + .fixSub { margin-top: 18px; } .fixSub b { color: var(--fg); }
 @media (max-width: 700px) { .zHero { padding: 52px 18px 92px; } .zFrames { margin-top: 20px; } .zFrames figcaption { top: calc(100% + 10px); bottom: auto; } }
+.zHero + .band { margin-top: 0; }

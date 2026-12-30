@@ -52,6 +52,15 @@ three images (star27, skull, platy000) and then tested unchanged on six others: 
   and the extra cells that count as right are mostly drawn loosely.
 - Where the outline was the main reason (265 cells with an expert cell to compare), fitting made 204 better and 44 worse (22 of them
   by more than 0.1 IoU). Median IoU went from 0.49 to 0.66, right cells from 130 to 218, and one right cell became wrong.
+- **Compared with a one-line rule it gains little.** For each image we took as many cells as the list has, by most unusual size (`scripts/judge_baseline.mjs`):
+
+  | Really wrong, of those picked | picked | the list | unusual size | at random |
+  |---|---|---|---|---|
+  | All six images | 504 | 362 | 340 | 286 |
+  | Without the confocal stack described below | 419 | 281 | 263 | 203 |
+
+  On three of the six images the two found the same number. The list also says why a cell looks wrong and which repair fits, which size alone does not. The list
+  with a `_seg.npy` has not been compared this way.
 - It still misses 276 of the 638 wrong cells (219 with Cellpose's own prediction, below). 
 - **One of the six images distorts these totals.** On the confocal stack Cellpose got 8 of 256 cells right, and the list found 81 of the 248 wrong ones. We first
   blamed the dim image. Most of it was our setting: slices were segmented one by one and joined. On the same 300 x 300 crop (152 true cells) that gave 52 right of 230,
@@ -90,7 +99,7 @@ Does the main button help? Right cells (IoU >= 0.5) among the listed ones, on th
   the 0.5 line until the outline is fitted.
 - The six images had been looked at before these buttons were designed, so this table is weaker evidence than the ones above.
 
-- To repeat: `scripts/cellpose_labels.py`, `judge_prep.py`, `judge_fix.mjs`, `judge_buttons.mjs`, and `judge_flow.mjs` for the table with `_seg.npy` (needs the test images in `data/raw/real`).
+- To repeat: `scripts/cellpose_labels.py`, `judge_prep.py`, `judge_fix.mjs`, `judge_buttons.mjs`, `judge_baseline.mjs`, and `judge_flow.mjs` for the table with `_seg.npy` (needs the test images in `data/raw/real`).
 
 Speed: a 113 x 660 x 700 stack (52 million voxels, 230 cells) opened in 7 s, was checked in 2 s, and edits took under 0.2 s
 on an Apple laptop. Limits: the image must fit in memory (640 cubed voxels at most), one time point at a time, labels must be
