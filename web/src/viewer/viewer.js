@@ -10,6 +10,7 @@ import { createSegmenter } from './segment.js';
 import { createSlices } from './slices.js';
 import { practice } from './practice.js';
 import { readNpy } from './npy.js';
+import { numberPieces } from './cells.js';
 import { reportText, reportUrl } from './report.js';
 import { setupVR } from '../vr.js';
 import { esc } from './html.js';
@@ -91,6 +92,7 @@ async function openSource(src, opts = {}) {
   }
 }
 
+let backToFix = false; // the voxel size was opened from “Check and fix cells”: go back there once it is set
 async function loadLevel(L, id = S.loadId, reset = () => {}, preview = false) {
   const img = S.img, geo = levelGeometry(img, L), n = geo.shape.reduce((a, b) => a * b, 1);
   if (n > HARD_MAX) { toast(`That resolution has ${(n / 1e6).toFixed(0)} M voxels per channel, too many for the browser. Pick a coarser one.`); return; }
@@ -145,7 +147,7 @@ const looksLikeLabels = (n) => /\.npy$/i.test(n) || isTiffName(n) && /mask|label
 async function openLabels(src) { // { file } or { labels, shape, name, key }
   const id = S.loadId, xyz = (s) => s.slice().reverse().join(' × ');
   try {
-    let lab = src.labels, shape = src.shape, flow = null, name = src.name ?? src.file.name, key = src.key ?? `${src.file.name}|${src.file.size}|${src.file.lastModified}`;
+    let lab = src.labels, shape = src.shape, flow = null, numbered = '', name = src.name ?? src.file.name, key = src.key ?? `${src.file.name}|${src.file.size}|${src.file.lastModified}`;
     if (!lab) {
       status('Reading labels…');
       if (/\.npy$/i.test(name)) ({ labels: lab, shape, flow } = await readNpy(src.file)); else if (!isTiffName(name)) throw new Error(/\.png$/i.test(name) ? 'a PNG holds one slice only. Save the labels as a 3D TIFF, or open the Cellpose _seg.npy.' : 'cell labels must be a TIFF (.tif), a Cellpose _seg.npy or a numpy .npy file.');
@@ -156,12 +158,12 @@ async function openLabels(src) { // { file } or { labels, shape, name, key }
       if (parts.length === 1) lab = parts[0]; else { lab = new parts[0].constructor(parts.length * parts[0].length); parts.forEach((p, k) => lab.set(p, k * p.length)); }
       }
       const real = /Float/.test(lab.constructor.name); let one = 0, many = false; for (let i = 0; i < lab.length; i++) { const q = lab[i]; if (q < 0 || (real && q !== Math.floor(q))) throw new Error('its values are not whole numbers from 0 up, so it is an image and not cell labels.'); if (q && q !== one) { if (one) many = true; else one = q; } }
-      if (one === 255 && !many) throw new Error('every cell has the same value (255), so it only says “cell” or “not a cell”. Save the labels with a different number for each cell.');
+      if (one && !many) { const m = numberPieces(lab, shape); if (m.n > 1 || one === 255) { lab = m.labels; numbered = `Every cell in this file had the same value (${one}), so its ${m.n.toLocaleString()} separate piece${m.n === 1 ? ' was' : 's were'} numbered here. Cells that touch are still one piece: check for merged cells.${m.specks ? ` ${m.specks.toLocaleString()} speck${m.specks === 1 ? '' : 's'} under 1% of the usual size left out.` : ''}`; } }
     }
     if (id !== S.loadId) return; const L = S.img.levels.findIndex((_, k) => levelGeometry(S.img, k).shape.join() === shape.join());
     if (L < 0) throw new Error(sizeHint(shape, levelGeometry(S.img, 0).shape, xyz));
     if (L !== S.L) { await loadLevel(L); if (id !== S.loadId) return; if (S.L !== L) { status(''); return; } }
-    seg.loadLabels(lab, { name, key: `${S.fileKey}|${S.t}|${key}`, flow }); showTab('objects');
+    seg.loadLabels(lab, { name, key: `${S.fileKey}|${S.t}|${key}`, flow, numbered }); showTab('objects'); if (numbered) toast(numbered, 12000);
   } catch (e) { fail('use the labels', src.name ?? src.file.name, e); }
 }
 const OTHER = /\.(czi|lif|nd2|oib|oif|lsm|ims|vsi|h5|hdf5|npz|mrc|nii|png|jpe?g)$/i;
@@ -206,8 +208,8 @@ function buildInfo() {
     const cur = levelGeometry(img, 0).voxel, r = want.map((w, i) => w / cur[i]);
     for (const lv of img.levels) ['z', 'y', 'x'].forEach((k, i) => { const j = img.idx[k]; if (j != null) { lv.scale[j] *= r[i]; lv.trans[j] *= r[i]; } });
     img.unitKnown = true; img.voxelSetByUser = true;
-    const cells = seg.keepLabels();
-    loadLevel(S.L).then(() => { if (cells) seg.loadLabels(cells.labels, cells.opts); }).then(() => toast('Voxel size applied: measurements and segmentation now use µm')).catch((err) => toast(err.message));
+    const fixing = backToFix || seg.fix.E.on, cells = seg.keepLabels(); backToFix = false;
+    loadLevel(S.L).then(() => { if (cells) seg.loadLabels(cells.labels, { ...cells.opts, start: fixing }); }).then(() => toast('Voxel size applied: measurements and segmentation now use µm')).catch((err) => toast(err.message));
   };
 }
 function buildLevelSelect() {
@@ -613,7 +615,7 @@ function act(a) {
   if (a === 'reset') { camera.position.set(0.55, 0.35, 1.9); controls.target.set(0, 0, 0); controls.update(); return; }
   if (a.startsWith('tool-')) return setTool(a.slice(5));
   if (a === 'recon') return showTab('objects');
-  if (a === 'voxel') { if (seg.fix.E.on) { seg.fix.stop(); toast('Set the voxel size, then press “Check and fix cells” in Objects to carry on. Your changes are kept.', 7000); } showTab('info'); $('voxEdit').open = true; return; }
+  if (a === 'voxel') { if (seg.fix.E.on) { backToFix = true; seg.fix.stop(); toast('Set the voxel size and press Apply. The cells are then checked again. Your changes are kept.', 7000); } showTab('info'); $('voxEdit').open = true; return; }
 }
 // the WebXR button lives in the status bar, and only when a headset is available
 { const vb = $('vrBtn'); if (vb) { $('sbVR').append(vb); const chk = () => vb.classList.toggle('hidden', /NOT|ONLY|ALLOWED/i.test(vb.textContent) || vb.style.display === 'none'); new MutationObserver(chk).observe(vb, { childList: true, characterData: true, subtree: true, attributes: true }); chk(); } }

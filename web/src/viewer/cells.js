@@ -3,6 +3,7 @@
 // Each cell is handled on its own bounding box, so an edit costs the size of the cell, not of the image.
 
 const N6 = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+export const CLEAR = 4; // the edge of a cell is clear when the cell stands out this many times the spread of its surroundings (contrast in fitOutline)
 const SAME = 0.55; // an outline is listed when it shares less than this with the edge seen in the image
 export const H_FRAC = 0.12; // a peak of the distance map is its own cell if it rises this share of the typical size above the saddle (as in Reconstruct)
 const PART = 0.1; // a second centre with less of the cell than this is a lump on the outline, not a second cell (in nine test images: under 2%, or over 15%)
@@ -36,6 +37,24 @@ export function cut(lab, [Z, Y, X], id, bbox) {
   return { mask, dim, off, n };
 }
 const toImage = ({ dim: [, dy, dx], off }, [, Y, X], i) => ((((i / (dy * dx)) | 0) + off[0]) * Y + (((i / dx) | 0) % dy) + off[1]) * X + (i % dx) + off[2];
+
+/** A mask that only says "cell" or "not a cell": number its separate pieces (sides touching) 1, 2, … in the order met. Specks under 1% of the
+ *  typical piece (the one that holds the middle voxel when pieces are sorted by size) are left out: { labels, n, specks }. */
+export function numberPieces(mask, [Z, Y, X]) {
+  let R = 0; for (let i = 0; i < mask.length; i++) if (mask[i] && (i % X === 0 || !mask[i - 1])) R++;
+  const from = new Int32Array(R), to = new Int32Array(R), row = new Int32Array(Z * Y + 1), up = Int32Array.from({ length: R }, (_, k) => k), size = new Float64Array(R); let r = 0; // runs along x, joined where they overlap in the row or slice before
+  const root = (k) => { while (up[k] !== k) k = up[k] = up[up[k]]; return k; }, join = (a, b) => { a = root(a); b = root(b); if (a < b) up[b] = a; else up[a] = b; };
+  const meet = (p, a, b) => { let q = row[p]; const e = row[p + 1]; for (let k = a; k < b; k++) { while (q < e && to[q] <= from[k]) q++; for (let m = q; m < e && from[m] < to[k]; m++) join(k, m); } };
+  for (let z = 0, i = 0; z < Z; z++) for (let y = 0; y < Y; y++) {
+    const w = z * Y + y; row[w] = r; for (let x = 0; x < X;) { if (!mask[i + x]) { x++; continue; } from[r] = x; while (x < X && mask[i + x]) x++; to[r++] = x; } i += X; row[w + 1] = r;
+    if (y) meet(w - 1, row[w], r); if (z) meet(w - Y, row[w], r);
+  }
+  let all = 0; for (let k = 0; k < R; k++) { size[root(k)] += to[k] - from[k]; all += to[k] - from[k]; }
+  const big = size.filter((v) => v > 0).sort(); let half = 0, k = big.length; while (k && half < all / 2) half += big[--k]; const least = 0.01 * (big[k] ?? 0);
+  const labels = new Int32Array(mask.length), id = new Int32Array(R); let n = 0, specks = 0;
+  for (let w = 0; w < Z * Y; w++) for (let q = row[w]; q < row[w + 1]; q++) { const t = root(q); if (!id[t]) { if (size[t] < least) { id[t] = -1; specks++; } else id[t] = ++n; } if (id[t] > 0) labels.fill(id[t], w * X + from[q], w * X + to[q]); }
+  return { labels, n, specks };
+}
 
 /** Separate pieces (corner contact counts as joined), largest first: { n, part (1..n per voxel) } */
 export function pieces(mask, [dz, dy, dx]) {
@@ -195,9 +214,9 @@ export function suspicions(o, f, N, byId, F) {
   }
   const sp = out.find((x) => x.kind === 'split'), sm = out.find((x) => x.kind === 'small'); if (sp && sm) { sp.score = Math.max(sp.score, sm.score); sm.score = sp.score - 0.01; } // the reason that names the fix comes first
   if (f.slices === 1 && N.slices >= 3) add('flat', 0.6, 'Only one slice thick');
-  const t = f.fit; if (t && t.contrast >= 4 && t.same < SAME) add('outline', 0.3 + 0.5 * (1 - t.same), t.share < 0.8 ? `Outline holds about ${times(1 / t.share)}× the volume that is bright: may be drawn too large` : t.share > 1.25 ? `The bright region is about ${times(t.share)}× as large: may be drawn too small` : 'Outline does not follow the bright region');
+  const t = f.fit; if (t && t.contrast >= CLEAR && t.same < SAME) add('outline', 0.3 + 0.5 * (1 - t.same), t.share < 0.8 ? `Outline holds about ${times(1 / t.share)}× the volume that is bright: may be drawn too large` : t.share > 1.25 ? `The bright region is about ${times(t.share)}× as large: may be drawn too small` : 'Outline does not follow the bright region');
   const lo = out.find((x) => x.kind === 'outline'), bi = out.find((x) => x.kind === 'big'), bu = out.find((x) => x.kind === 'bump'), why = out.find((x) => x.kind === 'merge') ?? lo; if (bu && bi) { bu.score = Math.max(bu.score, bi.score); bi.score = bu.score - 0.02; } if (lo && bi) { why.score = Math.max(why.score, bi.score, lo.score); bi.score = why.score - 0.02; if (lo !== why) lo.score = Math.min(lo.score, why.score - 0.01); } // same here: large because it is two cells, or because the outline is loose
-  if (f.around != null && N.contrast > 0 && o.mean[0] - f.around < 0.15 * N.contrast) add('dim', 0.6, 'Hardly brighter than what surrounds it: may not be a cell');
+  if (f.around != null && N.contrast > 0 && o.mean[0] - f.around < 0.15 * N.contrast && !(t?.contrast >= CLEAR)) add('dim', 0.6, 'Hardly brighter than what surrounds it: may not be a cell');
   if (f.doubt) add('flow', Math.min(0.3 + 0.1 * Math.min(4, f.doubt), ...out.map((x) => x.score - 0.01)), `Cellpose was unsure here: its own prediction fits this cell ${times(f.doubt)}× worse than usual`); // never first when another reason names the fix
   return out.sort((a, b) => b.score - a.score);
 }
@@ -232,10 +251,11 @@ export function fitOutline(lab, raw, shape, voxel, o, { level = 0.5, reach = 0.1
   const [Z, Y, X] = shape, dia = Math.cbrt((6 * o.volume) / Math.PI), pad = voxel.map((v, k) => (shape[k] > 1 ? Math.max(2, Math.ceil((reach * dia) / v)) : 0)), lo = [0, 1, 2].map((k) => Math.max(0, o.bbox[k] - pad[k])), hi = [0, 1, 2].map((k) => Math.min(shape[k] - 1, o.bbox[k + 3] + pad[k]));
   const [dz, dy, dx] = [0, 1, 2].map((k) => hi[k] - lo[k] + 1), n = dz * dy * dx, own = new Uint8Array(n), other = new Uint8Array(n), a = new Float32Array(n), pos = (i) => ((((i / (dy * dx)) | 0) + lo[0]) * Y + (((i / dx) | 0) % dy) + lo[1]) * X + (i % dx) + lo[2];
   for (let i = 0; i < n; i++) { const j = pos(i), l = lab[j]; a[i] = raw[j]; if (l === o.id) own[i] = 1; else if (l) other[i] = 1; }
-  const s = Math.min(voxel[1], voxel[2]); for (const [k, st, len] of [[2, 1, dx], [1, dx, dy], [0, dy * dx, dz]]) { // blur by one xy voxel, less along a coarse z
+  const s = Math.min(voxel[1], voxel[2]), blur = () => { for (const [k, st, len] of [[2, 1, dx], [1, dx, dy], [0, dy * dx, dz]]) { // by one xy voxel, less along a coarse z
     const w = Math.exp(-0.5 * (voxel[k] / s) ** 2), t = 1 / (1 + 2 * w), line = new Float32Array(len); if (len < 2) continue;
     for (let u = 0; u < n; u += st * len) for (let i = u; i < u + st; i++) { for (let q = 0; q < len; q++) line[q] = a[i + q * st]; for (let q = 0; q < len; q++) a[i + q * st] = t * (line[q] + w * (line[q ? q - 1 : 0] + line[q < len - 1 ? q + 1 : q])); }
-  }
+  } };
+  blur();
   const out = edt(Uint8Array.from(own, (v) => 1 - v), [dz, dy, dx], voxel), far = 0.4 * reach * dia, bgv = [], fgv = []; // background: near the cell but past its rim
   for (let i = 0; i < n; i++) { if (own[i]) fgv.push(a[i]); else if (!other[i] && out[i] >= far && out[i] <= 1.5 * reach * dia) bgv.push(a[i]); }
   if (bgv.length < 20 || fgv.length < 20) return null; const q = (v, f) => v[Math.floor(f * (v.length - 1))]; const B = Float32Array.from(bgv).sort(), F = Float32Array.from(fgv).sort(), bg = q(B, 0.5), hot = q(F, 0.85), core = F.filter((v) => v > (bg + hot) / 2), fg = core.length ? q(core, 0.5) : hot, sd = Math.max(1e-6, (q(B, 0.84) - q(B, 0.16)) / 2), contrast = (fg - bg) / sd; if (!(fg > bg)) return null;
@@ -245,6 +265,8 @@ export function fitOutline(lab, raw, shape, voxel, o, { level = 0.5, reach = 0.1
   if (!best) return null; const keep = new Uint8Array(n); for (let i = 0; i < n; i++) if (seen[i] === best) keep[i] = 1;
   for (let z = 0; z < dz; z++) { const A = dy * dx, open = new Uint8Array(A), b = z * A, push = (k) => { if (!open[k] && !keep[b + k]) { open[k] = 1; st.push(k); } }; for (let x = 0; x < dx; x++) { push(x); push((dy - 1) * dx + x); } for (let y = 0; y < dy; y++) { push(y * dx); push(y * dx + dx - 1); } // fill dark holes, slice by slice
     while (st.length) { const k = st.pop(), x = k % dx, y = (k / dx) | 0; if (x) push(k - 1); if (x < dx - 1) push(k + 1); if (y) push(k - dx); if (y < dy - 1) push(k + dx); } for (let k = 0; k < A; k++) if (!open[k] && !other[b + k]) keep[b + k] = 1; }
+  const passes = Math.min(4, Math.floor(dia / s / 10)); // smooth the outline itself, less for small cells: noise in the image makes it ragged
+  if (passes) { a.set(keep); for (let k = 0; k < passes; k++) blur(); let m = 0; for (let i = 0; i < n; i++) m += keep[i] = a[i] > 0.5 && !other[i] ? 1 : 0; if (!m) return null; }
   const idx = []; let both = 0; for (let i = 0; i < n; i++) if (keep[i]) { idx.push(pos(i)); if (own[i]) both++; }
   return { idx, same: both / (idx.length + o.voxels - both), share: idx.length / o.voxels, contrast };
 }

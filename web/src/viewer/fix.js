@@ -3,7 +3,7 @@
 // change log and autosave all follow from it. Cells that are not touched keep their voxels and their IDs.
 import { esc } from './html.js';
 import * as THREE from 'three';
-import { split, brush, fillBetween, fitOutline, measureCell, facts, suspicions } from './cells.js';
+import { CLEAR, split, brush, fillBetween, fitOutline, measureCell, facts, suspicions } from './cells.js';
 import { meshes } from './surface.js';
 import { createBigSlice } from './bigslice.js';
 import { toCSV, download } from './measure.js';
@@ -62,7 +62,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   const edge = (id) => { const f = fit(id); return f && f.contrast >= 2 ? f : null; }; // the outline seen in the image, if there is a clear one
   /** After a change: say what was done, look at the result again, and offer Next. refit: show the edge of the new cells, to fit them too. */
   function after(text, ids, refit = false) {
-    const odd = []; let plan = null; for (const id of ids.filter(obj)) { const f = edge(id), F = E.F.get(id); if (F) { F.fit = f && { same: f.same, share: f.share, contrast: f.contrast }; for (const w of suspicions(obj(id), F, E.N, R().byId, E.F)) if (w.kind !== 'flow' && !(refit && ['outline', 'bump'].includes(w.kind))) odd.push(`Cell ${fid(id)}: ${w.text}`); } if (refit && f && f.same < 0.95) { plan ??= new Set(); for (const i of f.idx) plan.add(i); } }
+    const odd = []; let plan = null; for (const id of ids.filter(obj)) { const f = edge(id), F = E.F.get(id); if (F) { F.fit = f && { same: f.same, share: f.share, contrast: f.contrast }; for (const w of suspicions(obj(id), F, E.N, R().byId, E.F)) if (w.kind !== 'flow' && !(refit && ['outline', 'bump'].includes(w.kind))) odd.push(`Cell ${fid(id)}: ${w.text}`); } if (refit && f && f.same < 0.95 && f.contrast >= CLEAR) { plan ??= new Set(); for (const i of f.idx) plan.add(i); } }
     select(ids); E.plan = plan; E.after = { text, ids, odd, refit: !!plan }; panel(); big.redraw(); }
   const newId = () => { const id = ++E.next; E.fids.set(id, ++E.nextFid); return id; };
   /** changes: [[image indices, new id], …] as one step. */
@@ -126,6 +126,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
   }
   const cur = () => E.list?.find((x) => x.id === E.cur);
   const warn = () => E.N?.sliced && S.img.unitKnown && !(S.img.zUnknown && !S.img.voxelSetByUser) && !E.anyway; // the whole result looks wrong
+  const noStep = () => S.geo.shape[0] > 1 && (!S.img.unitKnown || S.img.zUnknown) && !S.img.voxelSetByUser; // shapes, and so the list, depend on it
   function take(it) { const w = it.why[0].with; select(w && obj(w) ? [it.id, w] : [it.id], it.id, true); E.pair = E.sel.length > 1; if (fits(it)) { const f = edge(it.id); E.plan = f && new Set(f.idx); } panel(); big.redraw(); } // select it as the list does: with its neighbour and the edge seen in the image
   function go(it) { if (!it) return; E.cur = it.id; E.seeds = []; E.fresh = false; E.after = null; E.plan = null; tool('select', true); const g = S.geo;
     if (it.miss) { E.sel = []; E.ghost = it.miss.idx; const s = Math.cbrt(it.miss.volume) * 1.3; big.show(it.miss.centroid, [s, s, s]); slices.setCross(it.miss.centroid.map(Math.round)); draw3D(); panel(); return; }
@@ -148,7 +149,7 @@ export function createFixer({ G, S, vol, slices, camera, controls, $, toast, sta
     else if (o) { const k = it?.why[0].kind; h = `<b>Cell ${o.fid}</b> <span class="dim">${{ ok: '· looks right', edited: '· edited', new: '· new' }[E.state.get(o.id)] ?? ''}</span>${it ? `<ul>${it.why.map((w) => `<li>${esc(w.text)}</li>`).join('')}</ul>` : ''}<p class="dim">${fmtN(o.volume)} ${unit()}³ · mean ${fmtN(o.mean[0])}${o.edge ? ' · touches the image edge' : ''}</p>
       <div class="segBtns">${gap(o) ? b('fill', 'Fill between slices', 'primary') : ''}${k === 'pieces' ? b('largest', 'Keep largest piece', 'primary') + b('split', 'Make separate cells') : (k === 'outline' || k === 'bump' ? b('fit', 'Fit outline', 'primary', 'F') : '') + b('split', 'Split', k === 'merge' || k === 'big' ? 'primary' : '', 'S') + b('points', 'Split at points…', '', 'K')}${k === 'outline' || k === 'bump' ? '' : b('fit', 'Fit outline', '', 'F')}${b('del', 'Delete', ['small', 'dim', 'flat'].includes(k) ? 'primary' : '', 'X')}</div>${k === 'outline' && loose().length > 1 ? `<p class="dim">Yellow is the edge seen in the image.</p><div class="segBtns">${b('fitall', `Fit all ${loose().length} loose outlines`)}</div>` : fits(it) && E.plan ? `<p class="dim">Yellow is the edge seen in the image.${k === 'merge' ? ' One cell? Fit it. Two cells? Split them first.' : ''}</p>` : k === 'flow' ? '<p class="dim">Is it part of a neighbour? Shift-click that one and merge. Two cells? Split. Wrong edge? Fit or paint.</p>' : ''}<div class="segBtns">${b('ok', 'Looks right', '', '↵')}${n && !bad ? b('next', it ? 'Skip' : 'Next to check', !it && E.state.get(o.id) ? 'primary' : '', '→') : ''}</div>`; }
     else if (E.fresh) h = '<b>New cell</b><p>Paint it on the slice, then step to the next slice and paint again.</p>';
-    else h = E.N ? n ? `<p>Click a cell, or start with the most suspicious one.</p><div class="segBtns">${b('next', 'Start checking', 'primary', '→')}</div>` : '<p><b>Nothing left on the list.</b> These are hints, so it is still worth stepping through the slices. Then export below.</p>' : '';
+    else h = E.N ? noStep() && (n || !E.log.length) ? `<b>Set the slice step first</b><p>This file does not say how far apart the slices are, so ${S.img.unitKnown ? 'they are taken to be as close as the pixels' : 'every voxel is taken to be a cube'}. That squashes or stretches the cells, and the list judges them by their shape.</p><div class="segBtns"><button data-act="voxel" class="primary">Set voxel size…</button>${n ? b('next', 'Start anyway', '', '→') : ''}</div>` : n ? `<p>Click a cell, or start with the most suspicious one.</p><div class="segBtns">${b('next', 'Start checking', 'primary', '→')}</div>` : '<p><b>Nothing left on the list.</b> These are hints, so it is still worth stepping through the slices. Then export below.</p>' : '';
     $('fixNow').innerHTML = h; $('fixUndo').disabled = !E.undo.length; $('fixRedo').disabled = !E.redo.length;
     const m = E.missed.length; $('fixMiss').innerHTML = E.N && m && !bad ? `<button class="link" data-fix="miss">${E.showMiss ? 'Hide' : 'Show'} ${m} bright spot${m === 1 ? '' : 's'} without a label</button> <span class="dim">Often wrong: in our tests none of 7 was a real cell.</span>` : '';
     $('fixList').innerHTML = (bad ? [] : E.list ?? []).slice(0, 300).map((x) => `<button data-item="${x.id}" class="${x.id === E.cur ? 'on' : ''}"><i style="background:${x.miss ? '#ff9a3d' : `rgb(${colorOf(x.id)})`}"></i><span>${HOW[x.why[0].kind]}</span><span class="dim">${x.miss ? 'no label' : `cell ${fid(x.id)}`}</span></button>`).join('') + (n > 300 && !bad ? `<p class="dim">and ${n - 300} more</p>` : '');

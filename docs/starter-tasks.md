@@ -7,7 +7,7 @@ Each stands alone. Comment on its issue before you begin so two people do not do
    *Done when* the run passes without the warning.
 
 ## Medium
-2. **Fit outline without harm.** ([#4](https://github.com/Aditya-galaxy/neuron-lab/issues/4)) On held-back images, fitting made 22 of 265 cells worse by more than 0.1 IoU. Find what they
+2. **Fit outline without harm.** ([#4](https://github.com/Aditya-galaxy/neuron-lab/issues/4)) On held-back images, fitting made 22 of 270 cells worse by more than 0.1 IoU. Find what they
    share and skip or warn on them. See `fitOutline` in `web/src/viewer/cells.js`.
    *Done when* fewer get worse on images you did not tune on, without losing most of the gains.
 
