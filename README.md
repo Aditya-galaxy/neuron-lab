@@ -8,8 +8,7 @@ a log of every change. Nothing to install, and your files are not uploaded.
 
 ![Nuclei reconstructed as 3D surfaces (cells3d, Allen Institute for Cell Science)](media/viewer-reconstruct.png)
 
-> Research prototype, maintained by one person. Nobody outside the project has tested the cell fixer yet. If you try it on real
-> data, a report of where it fails is the most useful thing you can send: Help › Report a Problem writes one for you to check and send.
+> Research prototype, maintained by one person.
 
 ## What is in here
 | | | Details |
