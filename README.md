@@ -29,6 +29,8 @@ Tested on Cellpose 3 results for six images (1,098 cells, 638 wrong) that were n
   most unusual sizes finds 372, so the lead is 47 cells (20 to 74).
 - For the 270 cells flagged mainly for their outline that could be compared with a reference, "Fit outline" raised the number of right cells from 132 to 221. It made
   206 better and 47 worse. The best simple alternative, trimming two voxels off every cell, gets 165.
+- Two public images from another lab, with masks that hold one value for every nucleus, open as they are. Two presses of Split took the first from 46 to 50 right of 54 nuclei; the second had 41 of 43 right
+  and stayed there. On both, the list found the same number of wrong pieces as picking the most unusual sizes.
 - One of the six, a confocal stack, was segmented so badly (8 of 256 cells right) that it should be segmented again, not fixed; the Viewer
   now says so. Without it: 421 of 842 cells flagged, 281 of them wrong (67%), out of 390 wrong cells (72%).
 - Crowded images where cells are cut into parts are its weakest point. Suggestions of unlabelled cells were wrong in all 7 cases tested, so they are hidden until you ask.

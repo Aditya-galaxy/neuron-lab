@@ -108,6 +108,20 @@ Does the main button help? Right cells (IoU >= 0.5) among the listed ones, on th
   the 0.5 line until the outline is fitted.
 - The six images had been looked at before these buttons were designed, so this table is weaker evidence than the ones above.
 
+Another lab's files, opened as they are: two images of mouse embryo nuclei with the masks of the lab's own Biom3D model
+([public data](https://doi.org/10.18145/t2dq-1j51), slice step 1 µm from [their paper](https://doi.org/10.21769/bioprotoc.5878)). Both masks hold only 0 and 255. The
+faint rule and the smoothing were set partly on the first image. The second was opened once, after the code was final.
+
+| Image | reference nuclei | right before | right after Split | listed | really wrong, of those | the same number by unusual size |
+|---|---|---|---|---|---|---|
+| ...LaminGFP-10 | 54 | 46 | 50 (2 presses) | 14 | 11 of 17 | 11 |
+| ...LaminGFP-31 | 43 | 41 | 41 (1 press) | 8 | 5 of 5 | 5 |
+
+- On the second image the split separated two nuclei that are clearly apart from the side, but the reference joins them too, so it does not count as a gain.
+- Here the list found no more than unusual size does. Two images show that such files can be used, not how well it works in general.
+- The reference leaves out some nuclei that are visible deep in the first stack, at least 4 of the 17 pieces counted as wrong there. So "really wrong" is too high in this table.
+- Nuclei deep in the first stack are still listed as faint in 2 cases.
+
 - To repeat: `scripts/cellpose_labels.py`, `judge_prep.py`, `judge_fix.mjs`, `judge_buttons.mjs`, `judge_baseline.mjs`, and `judge_flow.mjs` for the table with `_seg.npy` (needs the test images in `data/raw/real`).
 
 Speed: a 113 x 660 x 700 stack (52 million voxels, 230 cells) opened in 7 s, was checked in 2 s, and edits took under 0.2 s
