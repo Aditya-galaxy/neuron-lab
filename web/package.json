@@ -5,8 +5,9 @@
   "scripts": {
     "dev": "vite --port 5287 --strictPort",
     "build": "vite build",
-    "check": "npm run build && npm run check:build && npm run check:pages",
+    "check": "npm run build && npm run check:build && npm run check:precision && npm run check:pages",
     "check:build": "node checks/build.mjs",
+    "check:precision": "node checks/precision.mjs",
     "check:pages": "node checks/pages.mjs",
     "assets": "node scripts/copy-assets.mjs"
   },

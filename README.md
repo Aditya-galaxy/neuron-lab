@@ -27,8 +27,10 @@ Tested on Cellpose 3 results for six images (1,098 cells, 638 wrong) that were n
   same number of cells with the most unusual size finds 340, and picking at random about 287. A lead of 22 cells could be chance (95% range: 5 fewer to 48 more). It missed the other 276 wrong cells.
 - **With a Cellpose `_seg.npy` it is clearly better.** It then also sees where Cellpose was unsure, flags 573 cells and finds 419 of the 638 wrong ones. The same number of
   most unusual sizes finds 372, so the lead is 47 cells (20 to 74).
-- For the 270 cells flagged mainly for their outline that could be compared with a reference, "Fit outline" raised the number of right cells from 132 to 221. It made
-  206 better and 47 worse. The best simple alternative, trimming two voxels off every cell, gets 165.
+- For the 270 cells flagged mainly for their outline that could be compared with a reference, "Fit outline" raised the number of right cells from 132 to 220. It made
+  206 better and 48 worse. The best simple alternative, trimming two voxels off every cell, gets 165.
+- On realistic made-up nuclei whose surface is known exactly, fitted outlines are 0.07 µm off on average, a third of a voxel, and volumes about 3% too large
+  ([docs/precision.md](docs/precision.md)). This is measured again with every change to the code.
 - Two public images from another lab, with masks that hold one value for every nucleus, open as they are. Two presses of Split took the first from 46 to 50 right of 54 nuclei; the second had 41 of 43 right
   and stayed there. On both, the list found the same number of wrong pieces as picking the most unusual sizes.
 - One of the six, a confocal stack, was segmented so badly (8 of 256 cells right) that it should be segmented again, not fixed; the Viewer

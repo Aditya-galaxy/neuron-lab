@@ -21,4 +21,5 @@ jobs:
       - run: npm run assets
       - run: npm run build
       - run: npm run check:build
+      - run: npm run check:precision
       - run: npm run check:pages

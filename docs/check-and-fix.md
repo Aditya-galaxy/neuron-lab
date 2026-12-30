@@ -36,9 +36,9 @@ cells, two missed cells, one false cell and one loose outline.
 - Code: `web/src/viewer/cells.js` (pure functions), `fix.js` (edits and panel), `bigslice.js` (the large slice), `practice.js`.
 
 - **Fit outline (F):** redraws a cell where its brightness falls halfway from its own typical value to what surrounds it. The
-  outline is then smoothed a little, less for small cells, because noise makes it ragged. The proposed edge is shown in yellow first; "Fit all" does every loose outline as one step that can be undone.
+  outline is then smoothed a little, less for small cells, because noise makes it ragged, and moved to where the brightness falls fastest (measured in [precision.md](precision.md)). The proposed edge is shown in yellow first; "Fit all" does every loose outline as one step that can be undone.
   Cells that look merged and are also loose keep Split as the main button but show the yellow edge too: of 31 such cells in the test
-  below, 26 really were merged, and fitting alone made 24 better and 5 worse. Loose cells that are faint, tiny, flat or cut get no
+  below, 26 really were merged, and fitting alone made 23 better and 5 worse. Loose cells that are faint, tiny, flat or cut get no
   preview, because fitting did not help them.
 
 How good is it? Tested on Cellpose 3 (cyto3) results against expert or known labels. A cell is right when it overlaps one of them with
@@ -55,8 +55,8 @@ three images (star27, skull, platy000) and then tested unchanged on six others: 
 
 - It flags 506 cells and 362 of them are wrong (72%). Before, it flagged 246 and 232 were wrong (94%): the list is longer now,
   and the extra cells that count as right are mostly drawn loosely.
-- Where the outline was the main reason (270 cells with an expert cell to compare), fitting made 206 better and 47 worse (22 of them
-  by more than 0.1 IoU). Median IoU went from 0.49 to 0.65, right cells from 132 to 221, and one right cell became wrong. Simpler ways get fewer right:
+- Where the outline was the main reason (270 cells with an expert cell to compare), fitting made 206 better and 48 worse (22 of them
+  by more than 0.1 IoU). Median IoU went from 0.49 to 0.65, right cells from 132 to 220, and two right cells became wrong. Simpler ways get fewer right:
   165 by trimming two voxels off every cell in each slice (the best of one, two or three), 148 with an Otsu threshold inside the cell.
 - The faint rule and the smoothing were changed in December 2026, on the first three images and one from another lab (below), and these numbers measured again. They hardly moved.
 - **Compared with a one-line rule it gains little without a `_seg.npy`.** For each image we took as many cells as the list has, by most unusual size (`scripts/judge_baseline.mjs`):
@@ -100,9 +100,9 @@ Does the main button help? Right cells (IoU >= 0.5) among the listed ones, on th
 | Reason and button | listed | before | after the button | then fitted to the image |
 |---|---|---|---|---|
 | Looks merged: Split | 52 | 6 | 46 | 71 (21 cases better, 1 worse) |
-| Looks cut in two: Merge | 44 | 25 | 21 | 29 (8 better, 0 worse) |
+| Looks cut in two: Merge | 44 | 25 | 21 | 28 (8 better, 1 worse) |
 | Rough outline: Fit | 33 | 6 | 13 | |
-| Loose outline: Fit | 271 | 132 | 222 | |
+| Loose outline: Fit | 271 | 132 | 221 | |
 
 - "Before" for a cut cell counts the neighbour too. Merging alone moved the neighbour closer to the true cell in 24 cases and further away in 4 (all nine images), but few cross
   the 0.5 line until the outline is fitted.
