@@ -182,6 +182,7 @@ export function suspicions(o, f, N, byId, F) {
   const sp = out.find((x) => x.kind === 'split'), sm = out.find((x) => x.kind === 'small'); if (sp && sm) { sp.score = Math.max(sp.score, sm.score); sm.score = sp.score - 0.01; } // the reason that names the fix comes first
   if (f.slices === 1 && N.slices >= 3) add('flat', 0.6, 'Only one slice thick');
   const t = f.fit; if (t && t.contrast >= 4 && t.same < SAME) add('outline', 0.3 + 0.5 * (1 - t.same), t.share < 0.8 ? `Outline holds about ${times(1 / t.share)}× the volume that is bright: may be drawn too large` : t.share > 1.25 ? `The bright region is about ${times(t.share)}× as large: may be drawn too small` : 'Outline does not follow the bright region');
+  const lo = out.find((x) => x.kind === 'outline'), bi = out.find((x) => x.kind === 'big'), why = out.find((x) => x.kind === 'merge') ?? lo; if (lo && bi) { why.score = Math.max(why.score, bi.score, lo.score); bi.score = why.score - 0.02; if (lo !== why) lo.score = Math.min(lo.score, why.score - 0.01); } // same here: large because it is two cells, or because the outline is loose
   if (f.around != null && N.contrast > 0 && o.mean[0] - f.around < 0.15 * N.contrast) add('dim', 0.6, 'Hardly brighter than what surrounds it: may not be a cell');
   return out.sort((a, b) => b.score - a.score);
 }

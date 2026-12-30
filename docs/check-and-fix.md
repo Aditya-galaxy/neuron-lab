@@ -14,6 +14,9 @@ cells, two missed cells, one false cell and one loose outline.
 
 - **Fit outline (F):** redraws a cell where its brightness falls halfway from its own typical value to what surrounds it. The
   proposed edge is shown in yellow first; "Fit all" does every loose outline as one step that can be undone.
+  Cells that look merged and are also loose keep Split as the main button but show the yellow edge too: of 39 such cells in the test
+  below, 25 really were merged, and fitting alone made 31 better and 5 worse. Loose cells that are faint, tiny, flat or cut get no
+  preview, because fitting did not help them.
 
 How good is it? Tested on Cellpose 3 (cyto3) results against expert or known labels (IoU >= 0.5 = right). The outline rule was set on
 three images (star27, skull, platy000) and then tested unchanged on six others: three *Platynereis* embryos, one
