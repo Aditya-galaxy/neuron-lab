@@ -52,18 +52,20 @@
         <div><h3>Find</h3><p>Lists cells that look merged, cut or loosely outlined, and says why. With a Cellpose <code>_seg.npy</code> it also shows where Cellpose itself was unsure.</p></div>
         <div><h3>Keep</h3><p>Exports the corrected labels as TIFF, measurements as CSV, and a log of every change. Cells you do not touch keep their voxels and their IDs.</p></div>
       </div>
-      <p class="sub fixSub">Tested on six images segmented by Cellpose 3: 1,098 cells, of which 638 were wrong when compared with expert or known labels (overlap, IoU, under 0.5).</p>
+      <p class="sub fixSub">Tested on the same six images segmented by Cellpose 3 (1,098 cells, 638 wrong) and by Cellpose 4 (1,079 cells, 288 wrong), compared with expert or known labels. Wrong means an overlap (IoU) under 0.5, or one cell covering two.</p>
       <div class="tableWrap" role="region" tabindex="0" aria-label="Results of the repairs">
-        <table class="data">
-          <thead><tr><th>Repair, on the cells listed for it</th><th>Cells listed</th><th>Right before</th><th>Right after</th></tr></thead>
+        <table class="data small">
+          <thead><tr><th>Right cells, before → after</th><th>Cellpose 3</th><th>Cellpose 4</th></tr></thead>
           <tbody>
-            <tr><td>Split, then fit to the image (one listed cell can become two right ones)</td><td>52</td><td>6</td><td>71</td></tr>
-            <tr><td>Fit a loose outline</td><td>271</td><td>132</td><td>221</td></tr>
-            <tr><td>Merge a cell cut in two, then fit</td><td>44</td><td>25</td><td>28</td></tr>
+            <tr><td>Split</td><td>6 → 46</td><td>10 → 66</td></tr>
+            <tr><td>Split, then Fit</td><td>6 → 71</td><td>10 → 60</td></tr>
+            <tr><td>Fit a loose outline</td><td>132 → 221</td><td>16 → 13</td></tr>
+            <tr><td>Merge, then Fit</td><td>26 → 30</td><td>39 → 39</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="sub fixSub"><b>The repairs are stronger than the list.</b> With a plain label file, the list named 506 cells and 362 of them were wrong. Simply taking the same number of cells with the most unusual size finds 340, so the list is not clearly better. With a Cellpose <code>_seg.npy</code> it is: 419 against 372, of 573 named. Either way it misses more than 200 wrong cells, so look through the rest yourself. We had seen these images before we designed the repairs. <a href="https://github.com/Aditya-galaxy/neuron-lab/blob/main/docs/check-and-fix.md">Method and full results</a>.</p>
+      <p class="sub fixSub">Counted on the cells listed for each repair: 52, 266 and 46 cells for Split, Fit and Merge with Cellpose 3, and 37, 17 and 44 with Cellpose 4. One split cell can become two right ones. Delete, suggested for specks and faint blobs, was correct for 65 of 66 and 109 of 110 cells.</p>
+      <p class="sub fixSub"><b>With Cellpose 4, use Split and Delete, and leave the outlines alone:</b> they are already good, and Fit usually made them worse. The list named 246 cells and 210 of them were wrong; taking the same number of cells with the most unusual size finds 185. It missed 78 wrong cells. <b>With Cellpose 3</b>, the list is not clearly better than unusual size for a plain label file (364 against 341, of 508 named), but it is with a <code>_seg.npy</code> (420 against 372, of 574 named), and it misses more than 200 wrong cells. So look through the rest yourself. We had seen these images before we designed the repairs. <a href="https://github.com/Aditya-galaxy/neuron-lab/blob/main/docs/check-and-fix.md">Method and full results</a>.</p>
     </section>
 
     <section class="wrap block" id="viewer">

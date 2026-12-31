@@ -14,9 +14,10 @@ for (const n of process.argv.slice(2)) {
     if (kind === 'merge' || kind === 'big') { const s = C.split(lab, S, J.voxel, o.id, o.bbox); if (!s) continue; const ids = s.parts.map((_, k) => (k ? 1e6 + k : o.id)); s.parts.forEach((p, k) => paint(p, ids[k])); s.parts.forEach((p, k) => { x.done += right(p); x.refit += fitted(ids[k], o.bbox, p, C.CLEAR); }); paint(me, o.id); }
     else if (kind === 'split') { const p = by.get(w[0].with), pv = vox(p), both = [...me, ...pv]; x.now += right(pv); paint(me, p.id); x.done = right(both); x.refit = fitted(p.id, o.bbox.map((v, k) => (k < 3 ? Math.min(v, p.bbox[k]) : Math.max(v, p.bbox[k]))), both, C.CLEAR); paint(me, o.id); }
     else if (kind === 'outline' || kind === 'bump') x.done = x.refit = fitted(o.id, o.bbox, me);
+    else if (['small', 'dim', 'flat'].includes(kind) && (o.volume < 0.2 * r.N.volume || (kind === 'dim' && w.some((y) => y.kind === 'big')))) x.kind = 'speck'; // the same rule as in web/src/viewer/fix.js
     else continue; all.push(x);
   }
   console.log(`${n}: ${objs.length} cells, typical height / width ${r.N.tall.toFixed(2)}${r.N.sliced ? ' -> "this whole result looks wrong"' : ''}`);
 }
 const sum = (l, k) => l.reduce((a, x) => a + x[k], 0);
-for (const [k, name] of [['merge', 'Looks merged: Split'], ['big', 'Very large: Split'], ['split', 'Looks cut in two: Merge'], ['bump', 'Rough outline: Fit'], ['outline', 'Loose outline: Fit']]) { const l = all.filter((x) => x.kind === k); console.log(`${name.padEnd(25)} ${l.length} listed, ${l.filter((x) => x.wrong).length} wrong; right cells ${sum(l, 'now')} -> ${sum(l, 'done')}, then fitted ${sum(l, 'refit')} (better ${l.filter((x) => x.refit > x.done).length}, worse ${l.filter((x) => x.refit < x.done).length})`); }
+for (const [k, name] of [['merge', 'Looks merged: Split'], ['big', 'Very large: Split'], ['split', 'Looks cut in two: Merge'], ['bump', 'Rough outline: Fit'], ['outline', 'Loose outline: Fit'], ['speck', 'Speck, faint blob: Delete']]) { const l = all.filter((x) => x.kind === k); console.log(`${name.padEnd(25)} ${l.length} listed, ${l.filter((x) => x.wrong).length} wrong; right cells ${sum(l, 'now')} -> ${sum(l, 'done')}, then fitted ${sum(l, 'refit')} (better ${l.filter((x) => x.refit > x.done).length}, worse ${l.filter((x) => x.refit < x.done).length})`); }

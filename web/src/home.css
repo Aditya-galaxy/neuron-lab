@@ -97,3 +97,6 @@ table.data tr.ref td { color: var(--dim); }
 .fixSub { margin: 32px 0 14px; } .tableWrap + .fixSub { margin-top: 18px; } .fixSub b { color: var(--fg); }
 @media (max-width: 700px) { .zHero { padding: 52px 18px 92px; } .zFrames { margin-top: 20px; } .zFrames figcaption { top: calc(100% + 10px); bottom: auto; } }
 .zHero + .band { margin-top: 0; }
+
+table.data.small td { white-space: nowrap; }
+@media (max-width: 560px) { table.data.small { min-width: 0; } table.data.small th, table.data.small td { padding-left: 9px; padding-right: 9px; } table.data.small th:first-child { white-space: normal; } }

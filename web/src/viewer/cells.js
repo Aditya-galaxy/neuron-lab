@@ -207,7 +207,7 @@ export function suspicions(o, f, N, byId, F) {
   if (!real(s) && real(u)) add('bump', 0.45 + 0.4 * (1 - u.neck), `A small lump sticks out (${u.share < 0.01 ? 'under 1' : Math.round(100 * u.share)}% of the cell): more likely a rough outline than a second cell`);
   if (real(s)) add('merge', 0.45 + 0.4 * (1 - s.neck) + 0.15 * Math.max(0, Math.min(1, Math.log2(rel))), `Two centres joined by a neck ${Math.round(100 * s.neck)}% as wide: may be two cells`);
   if (z > 2.5) add('big', Math.min(0.85, 0.3 + 0.1 * z), `${times(rel)}× the typical volume`);
-  if (z < -2.5 && !o.edge) add('small', Math.min(0.8, 0.25 + 0.1 * -z), `${rel < 0.01 ? 'Under 1' : Math.round(100 * rel)}% of the typical volume`);
+  if ((z < -2.5 || rel < 0.1) && !o.edge) add('small', rel < 0.1 ? 0.96 : Math.min(0.8, 0.25 + 0.1 * -z), `${rel < 0.01 ? 'Under 1' : Math.round(100 * rel)}% of the typical volume`); // under a tenth: a speck, whatever its shape or its neighbours say (Cellpose 4 leaves many)
   for (const [id, a] of f.touch) { // a fragment: much of its surface lies against one neighbour, and together they are still one normal cell
     const p = byId.get(id), g = F.get(id); if (!p || !g || p.volume < o.volume || (p.volume === o.volume && p.id < o.id)) continue; const share = a / f.area, both = (o.volume + p.volume) / N.volume;
     if (share >= 0.25 && both < Math.exp(1.5 * N.spread) && (rel < 0.6 || share >= 0.4)) { add('split', 0.35 + 0.6 * share + 0.2 * Math.max(0, 0.6 - rel), `${Math.round(100 * share)}% of its surface touches one neighbour: may be part of it`, id); break; }
@@ -216,7 +216,7 @@ export function suspicions(o, f, N, byId, F) {
   if (f.slices === 1 && N.slices >= 3) add('flat', 0.6, 'Only one slice thick');
   const t = f.fit; if (t && t.contrast >= CLEAR && t.same < SAME) add('outline', 0.3 + 0.5 * (1 - t.same), t.share < 0.8 ? `Outline holds about ${times(1 / t.share)}× the volume that is bright: may be drawn too large` : t.share > 1.25 ? `The bright region is about ${times(t.share)}× as large: may be drawn too small` : 'Outline does not follow the bright region');
   const lo = out.find((x) => x.kind === 'outline'), bi = out.find((x) => x.kind === 'big'), bu = out.find((x) => x.kind === 'bump'), why = out.find((x) => x.kind === 'merge') ?? lo; if (bu && bi) { bu.score = Math.max(bu.score, bi.score); bi.score = bu.score - 0.02; } if (lo && bi) { why.score = Math.max(why.score, bi.score, lo.score); bi.score = why.score - 0.02; if (lo !== why) lo.score = Math.min(lo.score, why.score - 0.01); } // same here: large because it is two cells, or because the outline is loose
-  if (f.around != null && N.contrast > 0 && o.mean[0] - f.around < 0.15 * N.contrast && !(t?.contrast >= CLEAR)) add('dim', 0.6, 'Hardly brighter than what surrounds it: may not be a cell');
+  if (f.around != null && N.contrast > 0 && o.mean[0] - f.around < 0.15 * N.contrast && !(t?.contrast >= CLEAR)) add('dim', bi ? Math.max(0.6, ...out.map((x) => x.score)) + 0.01 : 0.6, bi ? 'Very large and hardly brighter than what surrounds it: probably background, not a cell' : 'Hardly brighter than what surrounds it: may not be a cell');
   if (f.doubt) add('flow', Math.min(0.3 + 0.1 * Math.min(4, f.doubt), ...out.map((x) => x.score - 0.01)), `Cellpose was unsure here: its own prediction fits this cell ${times(f.doubt)}× worse than usual`); // never first when another reason names the fix
   return out.sort((a, b) => b.score - a.score);
 }

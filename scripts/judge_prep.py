@@ -2,10 +2,10 @@
 import sys, os, json, numpy as np, tifffile
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cellpose_labels import SETS, R
+from cellpose_labels import SETS, R, OUT
 for n in sys.argv[1:]:
-    ip, gp, vz, vx, _ = SETS[n]; im = np.squeeze(tifffile.imread(R + ip)); gt = np.squeeze(tifffile.imread(R + gp)).astype(np.int64); lab = tifffile.imread(R + f'cp/{n}.tif').astype(np.int64)
-    out = R + f'cp/{n}'; np.clip(im.astype(np.float32), 0, 65535).astype(np.uint16).tofile(out + '.im'); lab.astype(np.uint16).tofile(out + '.lab'); gt.astype(np.uint16).tofile(out + '.gt')
+    ip, gp, vz, vx, _ = SETS[n]; im = np.squeeze(tifffile.imread(R + ip)); gt = np.squeeze(tifffile.imread(R + gp)).astype(np.int64); lab = tifffile.imread(OUT + f'{n}.tif').astype(np.int64)
+    out = OUT + n; np.clip(im.astype(np.float32), 0, 65535).astype(np.uint16).tofile(out + '.im'); lab.astype(np.uint16).tofile(out + '.lab'); gt.astype(np.uint16).tofile(out + '.gt')
     c = np.zeros((lab.max() + 1, gt.max() + 1), np.int64); np.add.at(c, (lab.ravel(), gt.ravel()), 1); a, b = c.sum(1), c.sum(0); res = {}
     for i in range(1, len(a)):
         if not a[i]: continue

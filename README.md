@@ -19,21 +19,35 @@ a log of every change. Nothing to install, and your files are not uploaded.
 | **Cortex tour** | 12,894 recorded neurons of mouse visual cortex, 148 full shapes, real synapses | [docs/cortex-tour.md](docs/cortex-tour.md) |
 
 ## How well does the cell fixer work?
-Tested on Cellpose 3 results for six images (1,098 cells, 638 wrong) that were not used to choose its settings:
+Tested on six images that were not used to choose its settings, segmented by the old and the new Cellpose (default settings, no fine-tuning):
+
+| | Cellpose 3 (cyto3) | Cellpose 4 (cpsam_v2) |
+|---|---|---|
+| Cells found, and really wrong | 1,098, 638 wrong | 1,079, 288 wrong |
+| Flagged by the list, and really wrong | 508, 364 wrong (72%) | 246, 210 wrong (85%) |
+| The same number, picked by most unusual size | 341 wrong | 185 wrong |
+| Split: right cells before and after | 6 to 46, then 71 with Fit | 10 to 66, but 60 with Fit |
+| Fit on cells listed as loose | 132 to 221 right, of 266 | 16 to 13 right, of 17 |
+| Delete on specks and faint blobs | 65 of 66 were wrong | 109 of 110 were wrong |
+
+- **With Cellpose 4, use Split and Delete, and leave the outlines alone.** Its outlines are already good. Fit moved 632 of 791 right cells further from the expert's outline and made 47 of them wrong.
+
+With Cellpose 3:
 
 - **The repairs are the stronger part.** Among 52 cells listed as merged, splitting and fitting took right cells from 6 to 71 (one cell can become two right ones).
-- **With a plain label file, the list is not clearly better than a one-line rule.** It flagged 506 cells and 362 of them were wrong (72%), but 58% of all cells were wrong. Taking the
-  same number of cells with the most unusual size finds 340, and picking at random about 287. A lead of 22 cells could be chance (95% range: 5 fewer to 48 more). It missed the other 276 wrong cells.
-- **With a Cellpose `_seg.npy` it is clearly better.** It then also sees where Cellpose was unsure, flags 573 cells and finds 419 of the 638 wrong ones. The same number of
-  most unusual sizes finds 372, so the lead is 47 cells (20 to 74).
-- For the 270 cells flagged mainly for their outline that could be compared with a reference, "Fit outline" raised the number of right cells from 132 to 220. It made
-  206 better and 48 worse. The best simple alternative, trimming two voxels off every cell, gets 165.
+- **With a plain label file, the list is not clearly better than a one-line rule.** It flagged 508 cells and 364 of them were wrong (72%), but 58% of all cells were wrong. Taking the
+  same number of cells with the most unusual size finds 341, and picking at random about 288. A lead of 23 cells could be chance (95% range: 4 fewer to 49 more). It missed the other 274 wrong cells.
+  With Cellpose 4 the lead of 25 is clear (12 to 38), and it missed 78.
+- **With a Cellpose `_seg.npy` it is clearly better.** It then also sees where Cellpose was unsure, flags 574 cells and finds 420 of the 638 wrong ones. The same number of
+  most unusual sizes finds 372, so the lead is 48 cells (21 to 74). With Cellpose 4 this extra sight adds little: 34 more cells, 10 of them wrong.
+- For the 265 cells flagged mainly for their outline that could be compared with a reference, "Fit outline" raised the number of right cells from 132 to 220. It made
+  206 better and 44 worse. The best simple alternative, trimming two voxels off every cell, gets 165.
 - On realistic made-up nuclei whose surface is known exactly, fitted outlines are 0.07 µm off on average, a third of a voxel, and volumes about 3% too large
   ([docs/precision.md](docs/precision.md)). This is measured again with every change to the code.
 - Two public images from another lab, with masks that hold one value for every nucleus, open as they are. Two presses of Split took the first from 46 to 50 right of 54 nuclei; the second had 41 of 43 right
   and stayed there. On both, the list found the same number of wrong pieces as picking the most unusual sizes.
 - One of the six, a confocal stack, was segmented so badly (8 of 256 cells right) that it should be segmented again, not fixed; the Viewer
-  now says so. Without it: 421 of 842 cells flagged, 281 of them wrong (67%), out of 390 wrong cells (72%).
+  now says so. Without it: 423 of 842 cells flagged, 283 of them wrong (67%), out of 390 wrong cells (72%).
 - Crowded images where cells are cut into parts are its weakest point. Suggestions of unlabelled cells were wrong in all 7 cases tested, so they are hidden until you ask.
 
 Limits: the image must fit in memory (640 cubed voxels at most) and one time point is open at a time. Method and full table:

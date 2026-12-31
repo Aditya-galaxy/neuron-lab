@@ -1,7 +1,7 @@
 // Does Cellpose's own doubt find wrong cells the list misses? NAME needs judge_prep.py output, ROWS/NAME.rows (DUMP= of
 // judge_fix.mjs) and FLOWS/NAME_rgb.npy (flows[0] of model.eval).   node scripts/judge_flow.mjs FLOWS ROWS NAME [...]
 import fs from 'node:fs'; import { flowScores, doubt } from '../web/src/viewer/flow.js';
-const dir = new URL('../data/raw/real/cp/', import.meta.url).pathname, [F, RW, ...names] = process.argv.slice(2), kinds = ['merged', 'part', 'false', 'poor'];
+const dir = process.env.DIR || new URL('../data/raw/real/cp/', import.meta.url).pathname, [F, RW, ...names] = process.argv.slice(2), kinds = ['merged', 'part', 'false', 'poor'];
 const auc = (a, b) => { let s = 0; for (const x of a) for (const y of b) s += x > y ? 1 : x === y ? 0.5 : 0; return a.length && b.length ? (s / a.length / b.length).toFixed(2) : '-'; };
 const line = (n, r) => { const bad = r.filter((x) => x.e !== 'ok'), ok = r.filter((x) => x.e === 'ok'), nw = r.filter((x) => x.d && !x.why.length), w = (l) => l.filter((x) => x.e !== 'ok').length, on = r.filter((x) => x.why.length);
   console.log(`${n}: ${r.length} cells, ${bad.length} wrong | list ${on.length}, ${w(on)} wrong | arrows add ${nw.length}, ${w(nw)} wrong | list + arrows ${on.length + nw.length}, ${w(on) + w(nw)} wrong | ranking: list ${auc(bad.map((x) => x.s), ok.map((x) => x.s))}, arrows ${auc(bad.map((x) => x.v), ok.map((x) => x.v))}\n    found: ${kinds.map((k) => { const a = r.filter((x) => x.e === k); return `${k} ${a.filter((x) => x.why.length).length} -> ${a.filter((x) => x.why.length || x.d).length} of ${a.length}`; }).join(', ')}`); };
@@ -12,4 +12,5 @@ const all = []; for (const n of names) {
   for (const x of rows) { x.v = (R?.score.get(x.id) ?? 0) / (R?.typical || 1); /* so images can be pooled */  x.d = R ? doubt(R, x.id) : null; } console.log(`\n(${R ? `${R.full3D ? 'full 3D' : 'slices'}, typical ${R.typical.toFixed(3)}` : 'arrows not used'}, ${Date.now() - t} ms)`); line(n, rows); all.push(...rows);
   if (R && fs.existsSync(`${F}/${n}.s2.json`)) { const s = JSON.parse(fs.readFileSync(`${F}/${n}.s2.json`)); console.log('    largest difference from the Python version', Math.max(...s.ids.map((id, k) => Math.abs(R.score.get(id) - s['planes, centre'][k]))).toFixed(4)); }
 }
+if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(all.map((x) => ({ n: x.n, id: x.id, ok: x.e === 'ok', list: !!x.why.length, d: !!x.d })))); // for judge_lead.py
 if (names.length > 1) { console.log(''); line('ALL', all); }
